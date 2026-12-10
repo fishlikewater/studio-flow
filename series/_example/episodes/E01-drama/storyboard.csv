@@ -1,0 +1,2 @@
+shot_id,start_s,dur_s,character,scene,prop,shot_type,camera,motion,action,line,audio_ref,ref_images,notes
+S01,0,3,char-ronghua,scene-courtyard,prop-velvet-flower,远景,固定,缓慢推近,远处站立,你到底是谁,audio/S01.wav,,

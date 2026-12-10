@@ -1,0 +1,20 @@
+{
+  "id": "graphic",
+  "name": "图形化口播",
+  "description": "代码/图形动画 + 旁白配音：无真人、无口型，SVG/Canvas/Remotion 程序化渲染。适合冷知识、数据科普、概念讲解。",
+  "stages": ["brief", "script", "assets", "audio", "shots", "edit", "review", "publish"],
+  "default_duration_s": 30,
+  "required_assets": ["voice", "style"],
+  "audio_modes": {"default": "voiceover", "allowed": ["voiceover"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-facts", "script.attest-dialogue"],
+    "assets": ["assets.attest-consistency"],
+    "audio": ["audio.attest-audio"],
+    "shots": ["shots.attest-visual"],
+    "edit": ["edit.attest-finish"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {}
+}

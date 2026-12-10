@@ -1,0 +1,40 @@
+# 门禁 03 · 分镜（board）
+
+**目标**：把台词拆成可生成的镜头清单。
+**交付物**：`storyboard.csv`
+**适用管线**：portrait、drama、mv（talking/montage/localize 无此工序）
+
+## 自动检查（`run check`）
+
+| ID | 判据 |
+|---|---|
+| `board.csv-exists` | `storyboard.csv` 存在 |
+| `board.header` | 含 `shot_id,dur_s,character,scene,prop,shot_type,camera,motion,line,audio_ref,ref_images` |
+| `board.shot-duration` | 每镜 1–6 秒 |
+| `board.duration-match` | 累计时长与剧本估算差 ≤30% |
+| `board.lipsync-framing` | 【drama 专属】有台词的镜头不得用远景/全景 |
+
+## 人工签核
+
+```bash
+./studio/run attest <ep> board.attest-boards --note "构图/景别/信息节奏逐镜审阅"
+```
+
+## 退出标准
+
+- 每镜能回答：谁、在哪、拿什么、什么景别、怎么动。
+- 引用资产 ID，不重新描述外貌。
+- 台词镜头近景正脸（由 `board.lipsync-framing` 自动兜底）。
+
+## 常见失败
+
+- 单镜写 8–10 秒，模型必崩。
+- 新人物/新场景不建卡直接写描述 → 一致性失控。
+
+## AI 可调用工具（先跑 `./studio/run env`）
+
+| 能力 | 工具 | 接口 | 产物 |
+|---|---|---|---|
+| `llm` | Ollama / 配置模型，要求结构化 CSV 输出 | cli/http | `storyboard.csv` |
+
+分镜表必须落到 CSV 字段，不接受自由文本；调用后写 `locks.toolchain`。

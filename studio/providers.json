@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "policy": {
+    "generation": "api-first",
+    "note": "出图与出视频走第三方 API；本地 ComfyUI 仅作离线兜底。评分是初始主观值，按实测与最新价格调整。",
+    "weights": {"fit": 0.25, "quality": 0.2, "cost": 0.2, "speed": 0.15, "chinese": 0.1, "consistency": 0.1},
+    "score_dimensions": {
+      "fit": "能力与管线匹配度（模型、时长、参考素材、首尾帧）",
+      "quality": "画面/运动质量与废片率",
+      "cost": "单位产出成本（越便宜越高分）",
+      "speed": "排队与生成速度",
+      "chinese": "中文提示词与中文语义理解",
+      "consistency": "角色/场景一致性与口型支持"
+    }
+  },
+  "providers": [
+    {
+      "id": "jimeng",
+      "name": "即梦（字节：Seedream / Seedance）",
+      "capabilities": ["image-gen", "image2video", "lipsync"],
+      "models": {"image-gen": "Seedream 5.0", "image2video": "Seedance 2.x", "lipsync": "即梦对口型"},
+      "api": {"style": "http/openapi", "base_url": null, "auth_env": "JIMENG_API_KEY", "docs": "以火山引擎/即梦开放平台文档为准"},
+      "scores": {"fit": 9, "quality": 9, "cost": 6, "speed": 7, "chinese": 10, "consistency": 9},
+      "pricing": "按积分/秒计费，以官网为准",
+      "limits": "单次最长 30 秒；参考素材上限以当前版本为准",
+      "notes": "原生音画同步、角色一致性较强，抖音生态衔接顺"
+    },
+    {
+      "id": "kling",
+      "name": "可灵 AI",
+      "capabilities": ["image-gen", "image2video", "lipsync"],
+      "models": {"image-gen": "Kling Image 3.x", "image2video": "Kling 4.x", "lipsync": "可灵对口型"},
+      "api": {"style": "http/openapi", "base_url": null, "auth_env": "KLING_API_KEY", "docs": "以快手开放平台文档为准"},
+      "scores": {"fit": 9, "quality": 9, "cost": 7, "speed": 6, "chinese": 9, "consistency": 9},
+      "pricing": "按秒消耗积分，以官网为准",
+      "limits": "多关键帧、多参考素材；单次时长以当前版本为准",
+      "notes": "运动表现与多主体一致性稳定，适合叙事镜头"
+    },
+    {
+      "id": "vidu",
+      "name": "Vidu",
+      "capabilities": ["image-gen", "image2video", "lipsync"],
+      "models": {"image-gen": "Vidu 图像", "image2video": "Vidu Q4", "lipsync": "Vidu 对口型"},
+      "api": {"style": "http/openapi", "base_url": null, "auth_env": "VIDU_API_KEY", "docs": "以生数科技开放平台文档为准"},
+      "scores": {"fit": 8, "quality": 8, "cost": 7, "speed": 8, "chinese": 8, "consistency": 8},
+      "pricing": "按积分计费，以官网为准",
+      "limits": "音画同步与快速生成能力较强",
+      "notes": "口型同步与跨镜一致性不错，适合口播/对白"
+    },
+    {
+      "id": "hailuo",
+      "name": "海螺 AI（MiniMax）",
+      "capabilities": ["image-gen", "image2video"],
+      "models": {"image-gen": "海螺图像", "image2video": "海螺视频"},
+      "api": {"style": "http/openapi", "base_url": null, "auth_env": "HAILUO_API_KEY", "docs": "以 MiniMax 开放平台文档为准"},
+      "scores": {"fit": 7, "quality": 7, "cost": 8, "speed": 9, "chinese": 8, "consistency": 7},
+      "pricing": "按次/按秒计费，以官网为准",
+      "limits": "速度快、成本低，适合批量试镜",
+      "notes": "高频低成本备选，一致性略弱"
+    },
+    {
+      "id": "mock",
+      "name": "演练占位（不产出真实素材）",
+      "test_only": true,
+      "capabilities": ["image-gen", "image2video", "lipsync"],
+      "models": {"image-gen": "mock", "image2video": "mock", "lipsync": "mock"},
+      "api": {"style": "local", "base_url": null, "auth_env": null, "docs": "run mock <ep>"},
+      "scores": {"fit": 1, "quality": 1, "cost": 10, "speed": 10, "chinese": 10, "consistency": 1},
+      "pricing": "0",
+      "limits": "仅流程演练，不参与生产推荐",
+      "notes": "无 API 时验证门禁、台账与发布拦截"
+    },
+    {
+      "id": "local-comfy",
+      "name": "本地 ComfyUI（开源兜底）",
+      "capabilities": ["image-gen", "image2video", "depth"],
+      "models": {"image-gen": "SD1.5 / SDXL", "image2video": "Wan2.1 1.3B / AnimateDiff", "depth": "Depth Anything V2"},
+      "api": {"style": "http", "base_url": "http://127.0.0.1:8188", "auth_env": null, "docs": "本地部署，见 capabilities.json 安装提示"},
+      "scores": {"fit": 7, "quality": 6, "cost": 10, "speed": 2, "chinese": 8, "consistency": 6},
+      "pricing": "仅电费/时间",
+      "limits": "GTX 1660 6GB：SD1.5 可跑，Wan1.3B 480p 勉强",
+      "notes": "断网/控成本时兜底；一致性弱于云模型"
+    }
+  ]
+}

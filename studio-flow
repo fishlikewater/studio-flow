@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# studio-flow CLI 启动器：任意目录可用（把本仓库根加入 PATH 或建 alias）
+exec python "$(dirname "$0")/studio/tools/sf.py" "$@"

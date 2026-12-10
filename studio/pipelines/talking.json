@@ -1,0 +1,20 @@
+{
+  "id": "talking",
+  "name": "数字人口播",
+  "description": "单形象正脸出镜讲解/带货：声线克隆 + 数字人 + 音频驱动口型。无分镜，镜头由文案段落决定。",
+  "stages": ["brief", "script", "assets", "audio", "shots", "edit", "review", "publish"],
+  "default_duration_s": 45,
+  "required_assets": ["character", "voice"],
+  "audio_modes": {"default": "tts-lipsync", "allowed": ["tts-lipsync", "native-av"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-facts", "script.attest-dialogue"],
+    "assets": ["assets.attest-consistency"],
+    "audio": ["audio.attest-audio"],
+    "shots": ["shots.attest-lipsync"],
+    "edit": ["edit.attest-finish", "edit.attest-lipsync"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {}
+}

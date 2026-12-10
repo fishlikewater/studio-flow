@@ -1,0 +1,19 @@
+{
+  "id": "montage",
+  "name": "素材混剪 / 纪录片",
+  "description": "用开放素材、实拍片段或老照片剪辑成片，AI 只负责脚本、配音与包装，不做图生视频。素材来源必须记录许可。",
+  "stages": ["brief", "script", "assets", "audio", "edit", "review", "publish"],
+  "default_duration_s": 50,
+  "required_assets": [],
+  "audio_modes": {"default": "voiceover", "allowed": ["voiceover", "source-audio"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-facts"],
+    "assets": ["assets.attest-footage"],
+    "audio": ["audio.attest-audio"],
+    "edit": ["edit.attest-finish"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {}
+}

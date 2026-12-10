@@ -1,0 +1,51 @@
+{
+  "name": "studio-flow",
+  "version": "1.2.0",
+  "description": "AI 视频制作流程：阶段池管线、双轨门禁、创作方案确认、程序化渲染与发布门禁；CLI 与多宿主插件安装器。",
+  "license": "MIT",
+  "bin": {
+    "studio-flow": "bin/studio-flow.js",
+    "sf": "bin/studio-flow.js"
+  },
+  "files": [
+    "bin/",
+    "studio/",
+    "!studio/**/__pycache__/",
+    "!**/*.pyc",
+    ".agents/",
+    "AGENTS.md",
+    "README.md",
+    "docs/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "studio-flow",
+    "studio-flow.cmd"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "keywords": [
+    "ai-video",
+    "workflow",
+    "storyboard",
+    "tts",
+    "remotion",
+    "codex",
+    "kimi-code",
+    "opencode",
+    "zcode",
+    "qoder",
+    "claude-code",
+    "cursor"
+  ],
+  "scripts": {
+    "test": "python -m unittest discover -s tests -q",
+    "pack:check": "node scripts/pack-check.mjs",
+    "release:check": "npm test && npm run pack:check && node scripts/check-release.mjs",
+    "release": "echo '发版：改版本 → npm run release:check → git tag vX.Y.Z && git push origin vX.Y.Z（CI 通过后自动发布）'"
+  }
+}

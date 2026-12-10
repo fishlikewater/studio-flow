@@ -1,0 +1,5 @@
+seg_id,shot_id,speaker,voice_id,text,file,dur_s
+A01,S01,旁白,voice-narrator,她手里这支绒花，能让枯枝重新开花,audio/A01.wav,4.5
+A02,S02,旁白,voice-narrator,蚕丝劈成绒毛，铜丝拧出花瓣，一朵要三天,audio/A02.wav,4.5
+A03,S03,旁白,voice-narrator,这门手艺叫绒花，谐音荣华，曾是宫廷贡品,audio/A03.wav,4.5
+A04,S04,旁白,voice-narrator,如今会做的人不到二十位，她说只要有人看，就不算失传,audio/A04.wav,4.5

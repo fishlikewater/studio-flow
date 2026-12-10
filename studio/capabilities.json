@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "note": "生成类（出图/出视频/口型）以第三方 API 优先，选择与记账见 studio/providers.json；本地开源仅作兜底。其余能力优先 CLI/HTTP/Python 可调用的开源工具。local 表示本机（GTX 1660 6GB）可行性：ok / slow / cpu-ok / cloud / gui / api。调用前先跑 ./studio/run env。",
+  "capabilities": {
+    "llm": {
+      "description": "选题调研、文案、分镜表生成",
+      "stages": ["brief", "script", "board"],
+      "preferred": {"tool": "Ollama + qwen2.5 系列", "repo": "ollama/ollama", "interface": "cli/http", "license": "MIT", "local": "slow", "note": "7B 量化可跑，长文用云端模型更稳"},
+      "alternatives": [
+        {"tool": "vLLM 自托管", "repo": "vllm-project/vllm", "interface": "http", "license": "Apache-2.0", "local": "cloud"}
+      ],
+      "probe": {"cmd": "ollama --version", "hint": "安装 Ollama 并 ollama pull qwen2.5:7b"}
+    },
+    "image-gen": {
+      "description": "定妆图、场景基准图、道具特写",
+      "stages": ["assets", "shots"],
+      "preferred": {"tool": "即梦 Seedream（第三方 API）", "repo": "第三方", "interface": "http/openapi", "license": "商业", "local": "api", "note": "API 优先；本地 ComfyUI 兜底"},
+      "alternatives": [
+        {"tool": "可灵 Image（API）", "repo": "第三方", "interface": "http", "license": "商业", "local": "api"},
+        {"tool": "ComfyUI + SD1.5/SDXL", "repo": "comfyanonymous/ComfyUI", "interface": "http", "license": "GPL-3.0", "local": "slow"}
+      ],
+      "probe": null
+    },
+    "image2video": {
+      "description": "图生视频、微动效、首尾帧",
+      "stages": ["shots"],
+      "preferred": {"tool": "即梦 Seedance（第三方 API）", "repo": "第三方", "interface": "http/openapi", "license": "商业", "local": "api", "note": "API 优先；本地 Wan/AnimateDiff 兜底"},
+      "alternatives": [
+        {"tool": "可灵（API）", "repo": "第三方", "interface": "http", "license": "商业", "local": "api"},
+        {"tool": "Vidu（API）", "repo": "第三方", "interface": "http", "license": "商业", "local": "api"},
+        {"tool": "Wan2.1 1.3B / AnimateDiff（本地）", "repo": "Wan-Video/Wan2.1", "interface": "http(ComfyUI)", "license": "Apache-2.0", "local": "slow"}
+      ],
+      "probe": {"cmd": "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=2)\"", "hint": "本地兜底才需要 ComfyUI：python main.py --listen 127.0.0.1 --port 8188"}
+    },
+    "depth": {
+      "description": "2.5D 视差、深度图",
+      "stages": ["shots"],
+      "preferred": {"tool": "Depth Anything V2", "repo": "DepthAnything/Depth-Anything-V2", "interface": "http(ComfyUI)/python", "license": "Apache-2.0", "local": "ok", "note": "小模型可跑，适合替代视频模型做运镜"},
+      "alternatives": [],
+      "probe": {"cmd": "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=2)\"", "hint": "ComfyUI 安装 depth anything 节点"}
+    },
+    "tts": {
+      "description": "台词/旁白合成与声线克隆",
+      "stages": ["audio", "music"],
+      "preferred": {"tool": "CosyVoice2", "repo": "FunAudioLLM/CosyVoice", "interface": "python/cli", "license": "Apache-2.0", "local": "ok", "note": "零样本克隆，4–6GB 可跑，中文强"},
+      "alternatives": [
+        {"tool": "GPT-SoVITS", "repo": "RVC-Boss/GPT-SoVITS", "interface": "webui/api", "license": "MIT", "local": "slow"},
+        {"tool": "edge-tts", "repo": "rany2/edge-tts", "interface": "cli", "license": "GPL-3.0", "local": "cpu-ok", "note": "免费在线音色，不支持克隆"}
+      ],
+      "probe": {"cmd": "python -c \"import cosyvoice\"", "hint": "按 README 部署 CosyVoice2；或 pip install edge-tts 兜底"}
+    },
+    "asr": {
+      "description": "字幕识别、歌词对齐、译制转录",
+      "stages": ["edit", "audio"],
+      "preferred": {"tool": "faster-whisper", "repo": "SYSTRAN/faster-whisper", "interface": "python/cli", "license": "MIT", "local": "ok", "note": "CPU 可跑，小模型快"},
+      "alternatives": [
+        {"tool": "WhisperX", "repo": "m-bain/whisperX", "interface": "cli", "license": "BSD-4", "local": "ok"}
+      ],
+      "probe": {"cmd": "python -c \"import faster_whisper\"", "hint": "pip install faster-whisper"}
+    },
+    "lipsync": {
+      "description": "对口型、表情驱动",
+      "stages": ["shots", "edit"],
+      "preferred": {"tool": "即梦/可灵对口型（API）", "repo": "第三方", "interface": "http/openapi", "license": "商业", "local": "api", "note": "API 优先；本地开源兜底"},
+      "alternatives": [
+        {"tool": "MuseTalk", "repo": "TMElyralab/MuseTalk", "interface": "python", "license": "以仓库为准", "local": "slow"},
+        {"tool": "LatentSync", "repo": "bytedance/LatentSync", "interface": "python", "license": "Apache-2.0", "local": "slow"},
+        {"tool": "Wav2Lip", "repo": "Rudrabha/Wav2Lip", "interface": "python", "license": "以仓库为准", "local": "ok", "note": "老但轻，画质一般"},
+        {"tool": "LivePortrait（表情）", "repo": "KwaiVGI/LivePortrait", "interface": "python", "license": "以仓库为准", "local": "ok"}
+      ],
+      "probe": {"cmd": "python -c \"import torch;print(torch.cuda.is_available())\"", "hint": "本地兜底需 PyTorch+CUDA；否则用 API 对口型"}
+    },
+    "interpolation": {
+      "description": "24→60fps 插帧，提升丝滑感",
+      "stages": ["edit"],
+      "preferred": {"tool": "rife-ncnn-vulkan", "repo": "nihui/rife-ncnn-vulkan", "interface": "cli", "license": "MIT", "local": "ok", "note": "免 CUDA，Vulkan 可跑"},
+      "alternatives": [
+        {"tool": "ffmpeg minterpolate", "repo": "FFmpeg/FFmpeg", "interface": "cli", "license": "LGPL/GPL", "local": "ok", "note": "画质弱于 RIFE，兜底"}
+      ],
+      "probe": {"cmd": "rife-ncnn-vulkan -h", "hint": "下载 release 解压即用；或 ffmpeg -vf minterpolate 兜底"}
+    },
+    "render": {
+      "description": "剪辑、合成、字幕烧录、转码、响度",
+      "stages": ["edit"],
+      "preferred": {"tool": "FFmpeg", "repo": "FFmpeg/FFmpeg", "interface": "cli", "license": "LGPL/GPL", "local": "ok", "note": "AI 可直接调用，稳定"},
+      "alternatives": [
+        {"tool": "Remotion", "repo": "remotion-dev/remotion", "interface": "node", "license": "源码可得，商用需授权", "local": "ok"},
+        {"tool": "HyperFrames", "repo": "heygen-com/hyperframes", "interface": "cli", "license": "以仓库为准", "local": "ok", "note": "HTML 动画逐帧渲染 MP4"},
+        {"tool": "Three.js + headless Chrome + FFmpeg", "repo": "mrdoob/three.js", "interface": "node", "license": "MIT", "local": "ok", "note": "3D/视差/粒子，逐帧截屏合成"},
+        {"tool": "剪映/达芬奇", "repo": "-", "interface": "gui", "license": "闭源", "local": "ok", "note": "仅当 CLI 方案不够时人工兜底"}
+      ],
+      "probe": {"cmd": "ffmpeg -version", "hint": "下载 FFmpeg 并加入 PATH（Windows 可用 winget install Gyan.FFmpeg）"}
+    },
+    "qc": {
+      "description": "成片参数、音轨、响度、黑帧检测",
+      "stages": ["edit", "review"],
+      "preferred": {"tool": "ffprobe / ffmpeg loudnorm", "repo": "FFmpeg/FFmpeg", "interface": "cli", "license": "LGPL/GPL", "local": "ok"},
+      "alternatives": [],
+      "probe": {"cmd": "ffprobe -version", "hint": "随 FFmpeg 安装"}
+    },
+    "music-gen": {
+      "description": "原创配乐/歌曲生成",
+      "stages": ["music"],
+      "preferred": {"tool": "ACE-Step", "repo": "ace-step/ACE-Step", "interface": "python/api", "license": "Apache-2.0", "local": "slow", "note": "6GB 生成短曲可试；长曲建议云 GPU"},
+      "alternatives": [
+        {"tool": "MusicGen", "repo": "facebookresearch/audiocraft", "interface": "python", "license": "MIT", "local": "slow"}
+      ],
+      "probe": {"cmd": "python -c \"import acestep\"", "hint": "按 ACE-Step README 部署"}
+    },
+    "publish": {
+      "description": "发布与数据回收",
+      "stages": ["publish"],
+      "preferred": {"tool": "人工发布 + 回填", "repo": "-", "interface": "gui", "license": "闭源", "local": "ok", "note": "抖音开放平台需企业资质；无开源方案，保持人工并回填指标"},
+      "alternatives": [],
+      "probe": null
+    }
+  }
+}

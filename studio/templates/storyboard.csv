@@ -1,0 +1,2 @@
+shot_id,start_s,dur_s,character,scene,prop,shot_type,camera,motion,action,line,audio_ref,ref_images,notes
+S01,0,3,char-ronghua,scene-courtyard,prop-velvet-flower,近景,固定,缓慢推近,低头捻绒花,绒花，开在枯枝上,audio/S01.wav,char-ronghua-front.png,示例行，新建后删除

@@ -1,0 +1,118 @@
+{
+  "id": "E01-drama",
+  "series": "_example",
+  "title": "示例短剧·对峙",
+  "pipeline": "drama",
+  "status": "board",
+  "stages": [
+    "brief",
+    "script",
+    "board",
+    "assets",
+    "audio",
+    "shots",
+    "edit",
+    "review",
+    "publish",
+    "archive"
+  ],
+  "attest_required": {
+    "brief": [
+      "brief.attest-hook"
+    ],
+    "script": [
+      "script.attest-facts",
+      "script.attest-dialogue"
+    ],
+    "board": [
+      "board.attest-boards"
+    ],
+    "assets": [
+      "assets.attest-consistency"
+    ],
+    "audio": [
+      "audio.attest-audio"
+    ],
+    "shots": [
+      "shots.attest-consistency",
+      "shots.attest-lipsync"
+    ],
+    "edit": [
+      "edit.attest-finish",
+      "edit.attest-lipsync"
+    ],
+    "review": [
+      "review.attest-cold-start"
+    ],
+    "publish": [
+      "publish.attest-platform"
+    ]
+  },
+  "extra_checks": {
+    "board": [
+      "board.lipsync-framing"
+    ]
+  },
+  "required_assets": [
+    "character",
+    "scene",
+    "prop",
+    "voice"
+  ],
+  "target_duration_s": 60,
+  "created": "2026-12-10",
+  "history": [
+    {
+      "stage": "brief",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "script",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "board",
+      "entered": "2026-12-10"
+    }
+  ],
+  "locks": {
+    "image_model": null,
+    "video_model": null,
+    "seed": null,
+    "asset_versions": {}
+  },
+  "attestations": {
+    "brief.attest-hook": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "开篇对峙悬念"
+    },
+    "script.attest-facts": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "示例"
+    },
+    "script.attest-dialogue": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "台词口语化"
+    }
+  },
+  "publish": {
+    "title": null,
+    "topics": [],
+    "aigc": false,
+    "cover": null,
+    "music": null
+  },
+  "metrics": {
+    "takes_total": 0,
+    "credits": 0,
+    "minutes": 0,
+    "review_rejections": 0,
+    "views_24h": null,
+    "retention_3s": null,
+    "retention_5s": null,
+    "like_rate": null
+  }
+}

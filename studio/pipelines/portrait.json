@@ -1,0 +1,21 @@
+{
+  "id": "portrait",
+  "name": "人物写真流",
+  "description": "国风/非遗人物形象：定妆图 + 微动效 + 旁白解说，不涉及对白口型。适合非遗女神、古风美人一类。",
+  "stages": ["brief", "script", "board", "assets", "audio", "shots", "edit", "review", "publish"],
+  "default_duration_s": 40,
+  "required_assets": ["character", "scene", "prop", "voice"],
+  "audio_modes": {"default": "voiceover", "allowed": ["voiceover"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-facts"],
+    "board": ["board.attest-boards"],
+    "assets": ["assets.attest-consistency"],
+    "audio": ["audio.attest-audio"],
+    "shots": ["shots.attest-consistency"],
+    "edit": ["edit.attest-finish"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {}
+}

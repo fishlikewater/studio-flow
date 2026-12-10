@@ -1,0 +1,142 @@
+{
+  "id": "E00-ronghua",
+  "series": "_example",
+  "title": "绒花·枯枝开花",
+  "pipeline": "portrait",
+  "status": "edit",
+  "stages": [
+    "brief",
+    "script",
+    "board",
+    "assets",
+    "audio",
+    "shots",
+    "edit",
+    "review",
+    "publish",
+    "archive"
+  ],
+  "attest_required": {
+    "brief": [
+      "brief.attest-hook"
+    ],
+    "script": [
+      "script.attest-facts"
+    ],
+    "board": [
+      "board.attest-boards"
+    ],
+    "assets": [
+      "assets.attest-consistency"
+    ],
+    "audio": [
+      "audio.attest-audio"
+    ],
+    "shots": [
+      "shots.attest-consistency"
+    ],
+    "edit": [
+      "edit.attest-finish"
+    ],
+    "review": [
+      "review.attest-cold-start"
+    ],
+    "publish": [
+      "publish.attest-platform"
+    ]
+  },
+  "extra_checks": {},
+  "required_assets": [
+    "character",
+    "scene",
+    "prop",
+    "voice"
+  ],
+  "target_duration_s": 40,
+  "created": "2026-12-10",
+  "history": [
+    {
+      "stage": "brief",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "script",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "board",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "assets",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "audio",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "shots",
+      "entered": "2026-12-10"
+    },
+    {
+      "stage": "edit",
+      "entered": "2026-12-10"
+    }
+  ],
+  "locks": {
+    "image_model": null,
+    "video_model": null,
+    "seed": null,
+    "asset_versions": {}
+  },
+  "attestations": {
+    "brief.attest-hook": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "钩子：枯枝开花，3秒悬念"
+    },
+    "script.attest-facts": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "绒花名称/技艺按公开资料核对，传承人数待复核"
+    },
+    "board.attest-boards": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "4镜景别/运镜逐镜审阅"
+    },
+    "assets.attest-consistency": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "定妆三视图与服化描述已锁定"
+    },
+    "audio.attest-audio": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "4段旁白试听通过，专名读法核对"
+    },
+    "shots.attest-consistency": {
+      "by": "owner",
+      "at": "2026-12-10",
+      "note": "4镜抽帧与定妆卡比对一致"
+    }
+  },
+  "publish": {
+    "title": null,
+    "topics": [],
+    "aigc": false,
+    "cover": null,
+    "music": null
+  },
+  "metrics": {
+    "takes_total": 0,
+    "credits": 0,
+    "minutes": 0,
+    "review_rejections": 0,
+    "views_24h": null,
+    "retention_3s": null,
+    "retention_5s": null,
+    "like_rate": null
+  }
+}

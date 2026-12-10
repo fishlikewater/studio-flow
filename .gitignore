@@ -1,0 +1,32 @@
+# 生成中间件与成片不入库（体积大、可重生成）
+**/takes/*.mp4
+**/takes/*.mov
+**/takes/*.webm
+**/export/*.mp4
+**/export/*.mov
+**/footage/*.mp4
+**/footage/*.mov
+**/footage/*.mkv
+**/source/*.mp4
+**/source/*.mov
+**/edit/**/cache/
+**/edit/**/.cache/
+**/*.draft_cache
+**/*.prproj.bak
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Node / npm
+node_modules/
+*.tgz
+
+# 项目内安装记录与渲染中间件
+.studio-flow/
+render/

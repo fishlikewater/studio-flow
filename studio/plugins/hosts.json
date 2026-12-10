@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "hosts": {
+    "generic": {
+      "displayName": "通用",
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "note": "无宿主目录时使用：守则 + .agents/skills"
+    },
+    "qoder": {
+      "displayName": "Qoder",
+      "detectAny": [".qoder", ".agents/skills"],
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "manifest": "manifests/qoder",
+      "note": "Qoder 读取项目 .agents/skills（cowork-flow 实测）"
+    },
+    "codex": {
+      "displayName": "Codex",
+      "detectAny": [".codex"],
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "manifest": "manifests/codex",
+      "note": "Codex 读取项目 .agents/skills（cowork-flow 探针 09-23-codex-plugin-probe 验证）"
+    },
+    "kimi-code": {
+      "displayName": "Kimi Code",
+      "detectAny": [".kimi-code"],
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "manifest": "manifests/kimi-code",
+      "note": "Kimi Code 读取 .agents/skills（cowork-flow 对 host bundle skillRoots.ts 的验证）"
+    },
+    "opencode": {
+      "displayName": "OpenCode",
+      "detectAny": [".opencode"],
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "commandsPath": ".opencode/commands",
+      "note": "OpenCode 读取 .agents/skills 与 .opencode/commands（cowork-flow 用 opencode 1.1.53 验证）"
+    },
+    "zcode": {
+      "displayName": "ZCode",
+      "detectAny": [".zcode"],
+      "skillsRoot": ".agents/skills",
+      "agentsBlock": "AGENTS.md",
+      "manifest": "manifests/zcode",
+      "note": "ZCode 读取 .agents/skills（cowork-flow 用 zcode 3.14.3 验证）"
+    },
+    "claude-code": {
+      "displayName": "Claude Code",
+      "detectAny": [".claude", "CLAUDE.md"],
+      "skillsRoot": ".claude/skills",
+      "agentsBlock": "AGENTS.md",
+      "claudeRef": "CLAUDE.md",
+      "commandsPath": ".claude/commands",
+      "manifest": "manifests/claude-code",
+      "note": "Claude Code 读取 .claude/skills 与 .claude/commands，CLAUDE.md 引用 @AGENTS.md"
+    },
+    "cursor": {
+      "displayName": "Cursor",
+      "detectAny": [".cursor"],
+      "agentsBlock": "AGENTS.md",
+      "rulesPath": ".cursor/rules/studio-flow.mdc",
+      "note": "Cursor 读取 .cursor/rules 常驻规则"
+    }
+  }
+}

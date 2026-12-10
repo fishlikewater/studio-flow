@@ -1,0 +1,23 @@
+{
+  "id": "drama",
+  "name": "AI 短剧连载",
+  "description": "多角色对白剧情、按集连更。强调角色跨集一致、口型对齐与台词语气。",
+  "stages": ["brief", "script", "board", "assets", "audio", "shots", "edit", "review", "publish"],
+  "default_duration_s": 60,
+  "required_assets": ["character", "scene", "prop", "voice"],
+  "audio_modes": {"default": "tts-lipsync", "allowed": ["tts-lipsync", "native-av"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-facts", "script.attest-dialogue"],
+    "board": ["board.attest-boards"],
+    "assets": ["assets.attest-consistency"],
+    "audio": ["audio.attest-audio"],
+    "shots": ["shots.attest-consistency", "shots.attest-lipsync"],
+    "edit": ["edit.attest-finish", "edit.attest-lipsync"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {
+    "board": ["board.lipsync-framing"]
+  }
+}

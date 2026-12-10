@@ -1,0 +1,159 @@
+name: Publish npm Package
+
+on:
+  release:
+    types:
+      - published
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Existing release tag to publish (for example v1.2.0)"
+        required: true
+        type: string
+
+# A tagged push finishes CI and a published Release for the same tag both land
+# here. Serialize per tag so the second run queues instead of racing the first
+# onto npm; a queued run still gets its turn.
+concurrency:
+  group: publish-${{ github.event.release.tag_name || github.event.workflow_run.head_branch || inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      (github.event_name == 'release' && github.event.release.tag_name != '')
+      || (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && startsWith(github.event.workflow_run.head_branch, 'v'))
+      || (github.event_name == 'workflow_dispatch' && inputs.ref != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Verify release provenance
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          WORKFLOW_RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          DISPATCH_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            release_tag="$RELEASE_TAG"
+          elif [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            release_tag="$WORKFLOW_RUN_TAG"
+          else
+            release_tag="${DISPATCH_REF#refs/tags/}"
+          fi
+          if [[ "$release_tag" != v* ]]; then
+            echo "release ref must be an existing v-prefixed tag" >&2
+            exit 1
+          fi
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "refs/tags/${release_tag}^{commit}")" ]]; then
+            echo "checked out commit does not match ${release_tag}" >&2
+            exit 1
+          fi
+          RELEASE_TAG="$release_tag" node scripts/check-release.mjs
+          if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+            echo "release checkout is not clean" >&2
+            git status --short >&2
+            exit 1
+          fi
+
+      - name: Run release gate
+        run: npm run release:check
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Trusted Publishing exchanges a GitHub OIDC token for a short-lived npm
+      # credential. Without id-token: write the runner never receives an ID
+      # token, and the publish step fails with ENEEDAUTH/EOTP.
+      id-token: write
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.ref }}
+
+      # The OIDC exchange behind Trusted Publishing landed in npm 11.5.1; Node
+      # 20 ships npm 10. Only this job needs the newer runtime — the verify job
+      # stays on the declared minimum. registry-url must be configured or npm
+      # never attempts the exchange; the placeholder token it writes stays
+      # unresolved and is only a fallback if the exchange is refused.
+      - name: Setup Node.js for publishing
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Publish
+        # NPM_TOKEN is only a fallback for the very first release, before the
+        # trusted publisher for studio-flow is configured on npmjs.com. Once it
+        # is, the OIDC exchange succeeds and the token is never used.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "studio-flow@${version}" version >/dev/null 2>&1; then
+            echo "studio-flow@${version} is already published; skipping npm publish."
+          else
+            npm publish
+          fi
+
+  github-release:
+    needs: publish
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && startsWith(github.event.workflow_run.head_branch, 'v'))
+      || (github.event_name == 'workflow_dispatch' && inputs.ref != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.ref }}
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.ref }}
+        run: |
+          tag="${RELEASE_TAG#refs/tags/}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; skipping."
+            exit 0
+          fi
+          gh release create "$tag" --title "$tag" --generate-notes

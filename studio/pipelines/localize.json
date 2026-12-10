@@ -1,0 +1,18 @@
+{
+  "id": "localize",
+  "name": "本地化译制",
+  "description": "给已有视频配字幕、配音、翻译，做多语种分发。原始视频放 source/，不重新生成画面。",
+  "stages": ["brief", "script", "audio", "edit", "review", "publish"],
+  "default_duration_s": 60,
+  "required_assets": ["voice"],
+  "audio_modes": {"default": "voiceover", "allowed": ["voiceover", "source-audio"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-translation"],
+    "audio": ["audio.attest-audio"],
+    "edit": ["edit.attest-finish"],
+    "review": ["review.attest-cold-start"],
+    "publish": ["publish.attest-platform"]
+  },
+  "extra_checks": {}
+}

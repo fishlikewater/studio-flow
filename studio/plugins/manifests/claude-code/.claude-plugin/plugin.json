@@ -1,0 +1,9 @@
+{
+  "name": "studio-flow",
+  "version": "{{VERSION}}",
+  "displayName": "Studio Flow",
+  "description": "AI 视频制作流程：阶段池管线、双轨门禁、创作方案确认、程序化渲染与发布门禁。",
+  "license": "MIT",
+  "keywords": ["ai-video", "workflow", "storyboard", "tts", "remotion"],
+  "skills": ".claude/skills"
+}

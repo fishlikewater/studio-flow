@@ -1,0 +1,52 @@
+# 工具计划（计划即契约）
+
+在 `brief` 工序就确定本集用什么工具，之后所有工序按计划执行，避免中途换工具导致风格和成本失控。
+
+## 三条路线
+
+| 路线 | 适用 | 工具 |
+|---|---|---|
+| `api` | 要真实感画面/人物 | 即梦、可灵、Vidu、海螺（第三方平台） |
+| `local` | 断网、控成本、可控 | ComfyUI（SD1.5/SDXL）、Wan1.3B、CosyVoice、FFmpeg |
+| `programmatic` | 不依赖生成模型，图形/文字/3D 动画 | Remotion、HyperFrames、Three.js、FFmpeg；出图可用 SVG/Canvas，口型用声波动画 |
+
+> 全程序化组合示例：`image=programmatic:svg`、`video=programmatic:remotion`、`lipsync=programmatic:waveform`、`render=programmatic:remotion`，一条 API 都不用。
+
+## 命令
+
+```bash
+./studio/run plan <ep>                                  # 看推荐与候选
+./studio/run plan <ep> --auto                           # 一键用推荐并待确认
+./studio/run plan <ep> --set image=api:jimeng --set video=api:kling --confirm
+./studio/run plan <ep> --set video=programmatic:remotion --confirm   # 完全不用第三方
+./studio/run plan <ep> --json                           # 结构化（给 Agent 用）
+```
+
+按管线需求，计划覆盖的能力不同：
+
+| 管线 | 需要确认 |
+|---|---|
+| portrait | image、video、render |
+| drama | image、video、lipsync、render |
+| talking | image、video、lipsync、render |
+| montage | render |
+| mv | image、video、render |
+| localize | render |
+
+## 确认与变更
+
+- `tool_plan.confirmed=false` 时 `brief` 门禁不放行（`brief.tool-plan`）。
+- 改任何一项会重置为未确认，必须重新 `--confirm`。
+- 计划存 `episode.json.tool_plan`，与 `locks.toolchain`（实际调用记录）配合审计。
+
+## 与工序门禁的关系
+
+- `shots`：API 路线查生成调用台账；`programmatic` 路线查渲染台账（`capability=render`）。
+- `edit`：仍验成片参数与音轨，与路线无关。
+- `spend`：API 按 credits 记账；本地/程序化记 0 credits，保留台账。
+
+## 推荐依据
+
+- `api` 候选来自 `studio/providers.json`（加权评分，可用 `pick` 查看）。
+- `local` 与 `programmatic` 候选来自清单，见 `studio/capabilities.json`。
+- 改推荐：更新 `providers.json` 的分数，或扩展 `plan_candidates` 的候选列表。
