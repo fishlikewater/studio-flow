@@ -35,8 +35,8 @@ brief 选题 → script 剧本 → board 分镜 → assets 资产 → audio 配�
 | 模式 | 声音从哪来 | 典型工具 |
 |---|---|---|
 | `native-av` | 视频模型生成时同步产声与口型 | 即梦 Seedance 2.x、Veo 3.x、Sora 2、Vidu Q4 |
-| `tts-lipsync` | 先 TTS 出音，再驱动口型 | CosyVoice/GPT-SoVITS + 即梦/可灵对口型 |
-| `voiceover` | 旁白/解说，不对口型 | 剪映朗读、魔音、CosyVoice |
+| `tts-lipsync` | 先 TTS 出音，再驱动口型 | Voicebox（Qwen3-TTS）/ CosyVoice/GPT-SoVITS + 平台对口型 |
+| `voiceover` | 旁白/解说，不对口型 | Voicebox / CosyVoice / 剪映朗读、魔音 |
 | `music` | 音乐生成器 | Suno、海绵音乐 |
 | `source-audio` | 保留/混用原素材声音 | 混剪、译制 |
 
@@ -66,6 +66,14 @@ brief 选题 → script 剧本 → board 分镜 → assets 资产 → audio 配�
 # 自动检查全过 + 签核齐全后推进
 ./studio/run advance series/非遗女神/episodes/E01-ronghua
 
+# 配音：先计划锁工具，再逐句合成（内置 Voicebox REST；自动转 48kHz、回填 dur_s、记账）
+./studio/run env --capability tts
+./studio/run plan series/非遗女神/episodes/E01-ronghua --set tts=local:voicebox --confirm
+./studio/run tts series/非遗女神/episodes/E01-ronghua
+
+# 旧集补 schema（不覆盖已有字段）
+./studio/run migrate series/非遗女神/episodes/E00-old
+
 # 按分镜表批量补建镜头目录
 ./studio/run scaffold series/非遗女神/episodes/E01-ronghua
 
@@ -94,6 +102,10 @@ studio-flow init E:/你的视频项目 --host qoder
 
 guides 与 gates 一一对应（01–10），同一道工序先看引导、再对检查。
 
+**动效是硬要求**：分镜必须填 `motion`/`fx`/`transition`（`board.motion` 拦全片一种运镜），程序化渲染的每镜 prompt 必须有 `## 动效设计`（`shots.motion` 拦静帧叙述）；机位语法、转场库、节奏按 [studio/spec/motion-spec.md](studio/spec/motion-spec.md)，可复用组件在 [studio/render-kit/](studio/render-kit/)。
+
+**外部素材要留痕**：`run fetch` 接 Pexels/Pixabay/Openverse（OpenMontage 可作检索入口），候选先给人选，下载后自动登记来源/作者/许可/hash；许可白名单与 b-roll 规则见 [materials-spec](studio/spec/materials-spec.md)，门禁为 `assets.footage-license` 与 `publish.footage-license`。
+
 ## 没有 API 时验证流程
 
 生成类默认走 API，但**流程本身不依赖真实 API**：
@@ -117,6 +129,7 @@ studio-flow/
 │   ├── guides/                # 每道工序的创作引导（步骤/示例/常见错误）
 │   ├── gates/                 # 每道工序的门禁清单（含推荐工具）
 │   ├── templates/             # 选题卡/设定集/剧本/分镜/声音清单/资产卡/审片单
+│   ├── render-kit/            # 程序化动效组件（机位/视差/逐词字幕/转场/氛围）
 │   └── tools/sf.py            # 工序执行器
 ├── assets/                    # 跨系列资产库
 │   ├── characters/  scenes/  props/  voices/  styles/
@@ -139,11 +152,14 @@ studio-flow/
 | `new --series --id --title --pipeline [--audio-mode] [--duration] [--size 1080x1920] [--fps 30]` | 按管线建集 |
 | `output <ep> [--size] [--fps]` | 调整输出规格（会令 brief 确认失效） |
 | `status [--json]` | 全局看板 |
-| `env [--json]` | 检测本机能力与 API 密钥状态 |
+| `env [--json] [--capability tts]` | 检测本机能力、候选工具探活与 API 密钥状态 |
 | `providers [--json]` | 第三方供应商与加权评分 |
-| `pick [<ep>] --capability` | 按能力选择供应商（可写入集） |
-| `plan <ep> [--auto\|--set\|--confirm]` | 计划阶段：确认本集工具计划 |
+| `pick [<ep>] --capability` | 选择供应商（画面走 providers；tts/music-gen 走 capabilities 并探活） |
+| `plan <ep> [--auto\|--set\|--confirm]` | 计划阶段：确认本集工具计划（含 tts） |
+| `tts <ep> [--provider] [--api auto\|voicebox\|openai] [--base-url] [--profile] [--engine qwen] [--only A01,A03] [--force] [--dry-run]` | 按 audio.csv 逐句合成（Voicebox REST 或 OpenAI 兼容）、转 48kHz、回填 dur_s、记账 |
+| `migrate <ep> [--dry-run]` | 把旧集 episode.json 补齐到当前 schema（不覆盖已有字段） |
 | `spend <ep> --capability --provider --credits` | 记账，超预算阻断 |
+| `fetch <ep> --capability stock-video\|stock-image --query "..." [--max 8] [--pick 1,3]` | 检索免费素材库；用户确认后下载并写 `footage/sources.csv` |
 | `calls <ep>` | 查看调用台账 |
 | `next <ep>` | 当前工序 + 门禁状态 |
 | `guide [<ep>] [--stage] [--path]` | 打开当前工序的创作引导 |
@@ -188,7 +204,7 @@ studio-flow install --target "E:/..." --host all   # 等价完整写法
 | `studio-visual` | board、assets | 分镜、资产卡、提示词、一致性 |
 | `studio-voice-shots` | audio、music、shots | 声音模式、声线、口型、抽卡 |
 
-**工具链**分两类：**生成类（出图/出视频/口型）以第三方 API 优先**，本地开源兜底；其余能力（配音/字幕/剪辑/插帧）优先 CLI/HTTP/Python 可调用的开源工具。供应商评分与预算在 `studio/providers.json`，能力注册表在 `studio/capabilities.json`，调用前先 `./studio/run env`。说明见 [provider-spec](studio/spec/provider-spec.md) 与 [toolchain-spec](studio/spec/toolchain-spec.md)。
+**工具链**分两类：**生成类（出图/出视频/口型）以第三方 API 优先**，本地开源兜底；**配音/配乐等（tts/music-gen）同样先计划后调用**，候选在 `capabilities.json` 按 `auto_order` 探活自动选（Voicebox 与 CosyVoice2 并列首选）。供应商评分与预算在 `studio/providers.json`，能力注册表在 `studio/capabilities.json`，调用前先 `./studio/run env`。说明见 [provider-spec](studio/spec/provider-spec.md) 与 [toolchain-spec](studio/spec/toolchain-spec.md)。
 
 ## 依赖
 
@@ -209,11 +225,11 @@ studio-flow install --target "E:/..." --host all   # 等价完整写法
 
 ```bash
 # 1. 改版本（package.json 与 studio/plugins/manifest.json 必须一致）
-npm version 1.2.0 --no-git-tag-version
-git commit -am "release: v1.2.0"
+npm version 0.0.1 --no-git-tag-version
+git commit -am "release: v0.0.1"
 
 # 2. 打 tag 并推送，CI 通过后 publish.yml 自动发 npm 与 GitHub Release
-git tag v1.2.0 && git push origin main v1.2.0
+git tag v0.0.1 && git push origin main v0.0.1
 ```
 
 `publish.yml` 校验 tag = `v<package.version>`、模板版本一致、工作区干净，再用 npm Trusted Publishing（OIDC，无需 `NPM_TOKEN`）发布；已发布的版本自动跳过。补发事故版本可手动触发 `workflow_dispatch` 并填已有 tag。

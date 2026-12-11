@@ -1,5 +1,5 @@
 seg_id,shot_id,speaker,voice_id,text,file,dur_s
-A01,S01,主播,voice-narrator,大家好，今天讲绒花,4.0
-A02,S02,主播,voice-narrator,它是蚕丝和铜丝做的花,4.0
-A03,S03,主播,voice-narrator,谐音荣华，寓意富贵,4.0
-A04,S04,主播,voice-narrator,如今会做的人不到二十位,4.0
+A01,S01,主播,voice-narrator,大家好，今天讲绒花,,4.0
+A02,S02,主播,voice-narrator,它是蚕丝和铜丝做的花,,4.0
+A03,S03,主播,voice-narrator,谐音荣华，寓意富贵,,4.0
+A04,S04,主播,voice-narrator,如今会做的人不到二十位,,4.0

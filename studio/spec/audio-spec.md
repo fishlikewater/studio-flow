@@ -7,8 +7,8 @@
 | 模式 | 声音从哪来 | 2026 典型工具 | 适用管线 |
 |---|---|---|---|
 | `native-av` | 视频模型生成时**同步产出声音与口型** | 即梦 Seedance 2.x（原生音画同步、多语言）、Veo 3.x、Sora 2、Vidu Q4 | drama、talking（可选） |
-| `tts-lipsync` | 先 TTS 出音，再驱动口型 | CosyVoice / GPT-SoVITS / 平台音色 + 即梦/可灵对口型、HeyGen、Wav2Lip | drama、talking（默认） |
-| `voiceover` | 旁白/解说，画面不对口型 | 剪映朗读、魔音工坊、CosyVoice | portrait（默认）、montage、localize |
+| `tts-lipsync` | 先 TTS 出音，再驱动口型 | Voicebox（Qwen3-TTS 等）/ CosyVoice / GPT-SoVITS + 平台对口型、HeyGen、Wav2Lip | drama、talking（默认） |
+| `voiceover` | 旁白/解说，画面不对口型 | Voicebox / CosyVoice / 剪映朗读、魔音工坊 | portrait（默认）、montage、localize |
 | `music` | 音乐生成器 | Suno、海绵音乐 | mv |
 | `source-audio` | 保留/混用原素材声音 | 混剪、译制 | montage、localize |
 
@@ -36,12 +36,56 @@
 |---|---|---|
 | id | 是 | `voice-<角色id>` 或 `voice-narrator` |
 | 来源 | 是 | 克隆样本来源 / 平台音色名 / 授权说明 |
-| 克隆工具 | 是 | CosyVoice2 / GPT-SoVITS / 平台音色 |
+| 克隆工具 | 是 | Voicebox / CosyVoice2 / GPT-SoVITS / 平台音色 |
 | 参数 | 是 | 音色ID、语速、音调、情感，一次定死 |
 | 样本 | 是 | 参考音频（≥5 秒干净人声） |
 | 授权 | 真人克隆必填 | 授权人、日期、范围；无授权不得使用 |
+| 机器参数块 | 新卡必填 | 文末 JSON 代码块：`tool / profile_id / engine / model / language / seed` |
 
 同一角色跨集沿用同一张声线卡，不得临时换音色。`native-av` 模式同样要用声线卡指定音色。
+
+### 1.1 机器参数块
+
+声线卡末尾放一个 JSON 代码块，`run tts` 与 `audio.voice-lock` 读取它：
+
+```json
+{"tool": "voicebox", "profile_id": "abc123", "engine": "qwen", "model": "0.6B", "language": "zh", "seed": 42, "instruct": "温柔克制，语速 0.95"}
+```
+
+- `tool` 用工具 id（voicebox / cosyvoice2 / gpt-sovits / edge-tts）；**同集所有声线卡必须一致**。
+- `voicebox` 必须有 `profile_id`（Voicebox 里建好的声线档案）。
+- OpenAI 兼容路径同样用 `profile_id`，填服务要求的 voice 名（如 `alloy` 或自定义音色名）。
+- `engine` 用 Voicebox 引擎 id：`qwen` / `qwen_custom_voice` / `qwen_voice_design` / `luxtts` / `chatterbox` / `chatterbox_turbo` / `tada` / `kokoro` / `omnivoice`；`model` 与引擎匹配（qwen：0.6B/1.7B；tada：1B/3B）。
+- `instruct` 可选，用自然语言写语气/语速（Qwen3-TTS 支持）；`seed` 固定，防止同角色跨句音色漂。
+- 旧卡没有 JSON 块时门禁 SKIP，不追溯判 FAIL；新集必须写。
+
+### 1.2 工具选择与锁定
+
+TTS 与画面类工具走同一套"先计划、后调用、再记账"：
+
+```bash
+./studio/run env --capability tts                    # 探活：Voicebox 用 HTTP /health
+./studio/run plan <ep> --set tts=local:voicebox --confirm
+./studio/run pick <ep> --capability tts              # 按 auto_order + 探活写入 locks.toolchain.tts
+./studio/run tts <ep>                                # 逐句合成，写 locks.tts 与调用台账
+```
+
+- `capabilities.json.tts.auto_order`：`voicebox → cosyvoice2 → gpt-sovits → edge-tts`，探活通过的第一个即为推荐（Voicebox 与 CosyVoice2 并列首选）。
+- `run tts` 内置两种协议：Voicebox REST（`api_style=voicebox`）与 OpenAI 兼容 `/v1/audio/speech`（`api_style=openai`）。任何兼容服务都可用 `--api openai --provider openai-compatible --base-url ... --profile <voice>` 接入。
+- 地址优先级：`--base-url` → `VOICEBOX_BASE_URL` / `STUDIO_FLOW_TTS_BASE_URL` → `capabilities.json` 条目的 `base_url` → 内置默认；执行器不写死某台机器的地址。
+- 引擎/模型枚举从运行中的 Voicebox `/openapi.json` 读取，失败时回退内置列表并交由服务端校验。
+- 锁定结果写 `episode.json.locks.toolchain.tts`（provider / profiles / model / language / seeds / api），声线逐个记在 `locks.tts.profiles`。
+- 调用后必须记账（本地 `credits=0` 也要记），`run tts` 自动写 `tool_calls`。
+- 换工具视为换声线：必须重跑该集已产出的音频并重新签核。
+
+### 1.3 Voicebox 接入约束
+
+- 形态：本地桌面 App / Docker，REST 默认 `http://127.0.0.1:17493`（地址从 capabilities 条目读，可用环境变量覆盖）；只连回环地址，不对外暴露。
+- 接口：`POST /generate`（profile_id + text + language + model_size + seed；可选 engine / instruct）→ `GET /audio/{id}`；OpenAI 兼容 `POST /v1/audio/speech` 也可直接走 `run tts --api openai`。以启动后本机 `/docs` 为准。
+- 采样率：`run tts` 用 ffmpeg 统一转 48kHz；ffmpeg 缺失时 WARN，由剪辑阶段统一。
+- 许可：代码 MIT，分发二进制含 GPL-3.0 组件；生成音频的商用范围以所用权重为准——**OmniVoice 权重 CC-BY-NC，禁止商用**；Qwen3-TTS / Chatterbox / LuxTTS 等可商用。
+- 安全：0.7 起收紧跨站与 DNS rebinding；走反向代理、局域网或 Docker 端口映射前先读官方 changelog。
+- 质量：中文用 Qwen3-TTS，先实测专名/数字/断句；不达标换 CosyVoice2 或换更大模型（6GB 显存优先 0.6B）。
 
 ## 二、铁律：先声音后画面
 
@@ -68,7 +112,7 @@
 | 人声与 BGM 差 | BGM 比人声低 10–15 dB |
 | 片头/片尾 | BGM 淡入淡出 ≥ 0.3 秒 |
 
-导出后用剪映/达芬奇响度表或 ffmpeg loudnorm 核验，数值记入 `review.md`。
+导出后用剪映/达芬奇响度表或 ffmpeg loudnorm 核验，数值记入 `review.md`。自动门禁 `edit.loudness` 按 **-14±2 LUFS、峰值 ≤ -1 dBTP** 判定（比规范宽 1 LU，避免测量差异误杀）；落在门禁内但超出 ±1 的，审片记录里写明原因。
 
 ## 五、多角色对话
 

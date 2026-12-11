@@ -12,6 +12,7 @@
 | `shots.prompt-md` | 每镜 prompt.md 含"模型/参考/take/抽检" |
 | `shots.takes` | 每镜有 take 文件或已填 take 结果 |
 | `shots.refs` | prompt.md 引用的参考图文件存在 |
+| `shots.motion` | 【程序化】每镜 prompt 含"## 动效设计"，覆盖运镜/视差/动效字幕/转场/节奏中 ≥3 项；全片运动语言 ≥3 类 |
 | `shots.audio-brief` | 【native-av】每镜 prompt 含"声音"简报（音色/台词/语言） |
 | `shots.approved` | owner 已确认全部镜头方案；任一 prompt.md 改动后自动失效 |
 

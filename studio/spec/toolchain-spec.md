@@ -13,13 +13,26 @@
 ## 二、使用流程
 
 ```bash
-./studio/run env                                   # 1. 本机能力 + API 密钥状态
-./studio/run pick --capability image2video          # 2. 生成类先选供应商
+./studio/run env                                   # 1. 本机能力 + 候选工具探活（含 HTTP 服务）
+./studio/run env --capability tts                  # 只看某一能力
+./studio/run pick --capability image2video         # 2. 生成类先选供应商
+./studio/run pick <ep> --capability tts            # 本地能力（tts/music-gen）按 auto_order + 探活锁定
 ```
 
 3. 按工序查 `capabilities.json` 选能力（不看本文件也行，表格是它的镜像）。
 4. 调用工具，产物落到该工序规定的文件。
 5. 生成类调用后 `spend <ep> ...` 记账；全部调用写 `episode.json.locks.toolchain`。
+6. 本地能力同样"先计划、后调用"：`plan --set tts=local:voicebox --confirm` → `tts <ep>` → 自动写 `locks.tts` 与 `tool_calls`。
+
+## 工具选择入口
+
+| 能力类型 | 候选来源 | 选择命令 | 锁定位置 |
+|---|---|---|---|
+| 画面/口型/出图（api / programmatic） | `providers.json` + 内置程序化列表 | `plan` / `pick` | `locks.toolchain.<capability>` |
+| 配音 `tts`、配乐 `music-gen` | `capabilities.json`（`auto_order`） | `plan` / `pick`（带探活） | `locks.toolchain.<capability>` |
+| 其余本地能力（asr/render/qc/...） | `capabilities.json` | `env` 查看 | `locks.toolchain` 手工记录 |
+
+> 计划需要哪些能力由管线 + 声音模式决定：`voiceover`/`tts-lipsync` 的管线必须选 `tts`；`native-av`、`source-audio`、`music` 不要求。
 
 ## 三、能力矩阵
 
@@ -29,18 +42,18 @@
 | `image-gen` | assets, shots | 即梦 Seedream（API） | http | api（本地 SD1.5 兜底） |
 | `image2video` | shots | 即梦 Seedance（API） | http | api（本地 Wan1.3B 兜底） |
 | `depth` | shots | Depth Anything V2 | http/python | ok |
-| `tts` | audio, music | CosyVoice2 | python/cli | ok |
+| `tts` | audio | Voicebox（并列首选）/ CosyVoice2 / GPT-SoVITS / edge-tts / OpenAI 兼容服务 | http / python / cli | ok–slow（按探活自动选） |
 | `asr` | edit | faster-whisper / WhisperX | cli/python | ok（CPU 可） |
 | `lipsync` | shots, edit | 即梦/可灵对口型（API） | http | api（本地 MuseTalk 等兜底） |
 | `interpolation` | edit | rife-ncnn-vulkan | cli | ok（免 CUDA） |
 | `render` | edit | FFmpeg（Remotion/剪映兜底） | cli | ok |
 | `qc` | edit, review | ffprobe / loudnorm | cli | ok |
-| `music-gen` | music | ACE-Step / MusicGen | python | slow |
+| `music-gen` | music | ACE-Step / MusicGen（`auto_order`） | python | slow |
 | `publish` | publish | 人工 + 回填 | gui | 无开源方案 |
 
 ## 四、本机策略（GTX 1660 6GB）
 
-- **稳定可跑**：CosyVoice2、faster-whisper、RIFE、Wav2Lip、LivePortrait、FFmpeg、SD1.5、Depth Anything
+- **稳定可跑**：Voicebox（Qwen3-TTS 0.6B 服务）、CosyVoice2、faster-whisper、RIFE、Wav2Lip、LivePortrait、FFmpeg、SD1.5、Depth Anything
 - **勉强可跑**：SDXL、Wan2.1 1.3B（480p 短片段）、MuseTalk
 - **建议租云 GPU**（AutoDL 等按小时租 4090，模型仍是同一套开源）：Wan 14B、Flux、批量 SDXL、ACE-Step 长曲
 - **不要硬跑**：本机 7B 以上 LLM 长文、Wan 14B
@@ -51,7 +64,17 @@
 # ComfyUI：提交 workflow 并取图
 curl -X POST http://127.0.0.1:8188/prompt -d @workflow.json
 
-# CosyVoice2：零样本克隆合成
+# Voicebox：逐句合成（推荐走 run tts，自动转 48kHz、回填 dur_s、记账）
+./studio/run tts <ep>
+curl -X POST http://127.0.0.1:17493/generate \
+  -H "Content-Type: application/json" \
+  -d '{"profile_id":"abc123","text":"台词","language":"zh","engine":"qwen","model_size":"0.6B","seed":42}'
+
+# 任意 OpenAI 兼容 TTS（本地或云端）
+./studio/run tts <ep> --api openai --provider openai-compatible \
+  --base-url http://127.0.0.1:9880 --profile <voice>
+
+# CosyVoice2：零样本克隆合成（无 run tts 适配器，按 README 手工调用）
 python cosyvoice_cli.py --reference assets/voices/samples/xxx.wav --text "台词" --out audio/A01.wav
 
 # faster-whisper：出字幕
@@ -72,12 +95,14 @@ AI 调用工具时只使用本机 `env` 探测为 OK 的能力；MISS 的先报�
 
 ```json
 "toolchain": {
-  "tts": {"tool": "CosyVoice2", "model": "CosyVoice2-0.5B", "ref": "voice-narrator"},
+  "tts": {"provider": "voicebox", "tool": "Voicebox", "engine": "qwen", "model": "0.6B", "seed": 42, "profiles": {"voice-narrator": "abc123"}},
   "image2video": {"tool": "Wan2.1", "model": "1.3B", "res": "480p"},
   "interpolation": {"tool": "rife-ncnn-vulkan"},
   "render": {"tool": "FFmpeg", "version": "7.x"}
 }
 ```
+
+`locks.tts` 记录同一集的 TTS 工具、模型、语言、seed 与逐角色 profile；两者都必须与声线卡一致。
 
 ## 七、维护
 

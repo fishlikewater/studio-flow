@@ -79,7 +79,11 @@
     "image_model": null,
     "video_model": null,
     "seed": null,
-    "asset_versions": {}
+    "asset_versions": {},
+    "tts": null,
+    "lipsync": null,
+    "editor": null,
+    "toolchain": {}
   },
   "attestations": {
     "brief.attest-hook": {
@@ -114,5 +118,19 @@
     "retention_3s": null,
     "retention_5s": null,
     "like_rate": null
+  },
+  "schema": 2,
+  "audio_mode": "tts-lipsync",
+  "provider_policy": "api",
+  "budget": {
+    "credits": null
+  },
+  "tool_calls": [],
+  "tool_plan": {},
+  "approvals": {},
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
   }
 }

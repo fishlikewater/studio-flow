@@ -9,6 +9,7 @@
 |---|---|
 | `publish.fields` | `title` 非空、`topics` ≥2、`aigc=true`、`cover` 文件存在 |
 | `publish.music` | `publish.music` 已记录来源 |
+| `publish.footage-license` | 用到外部素材时，sources.csv 覆盖、许可白名单、hash 一致 |
 
 ## 人工签核
 

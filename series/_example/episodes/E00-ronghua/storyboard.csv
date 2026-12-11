@@ -1,5 +1,5 @@
-shot_id,start_s,dur_s,character,scene,prop,shot_type,camera,motion,action,line,audio_ref,ref_images,notes
-S01,0,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,近景,固定,缓慢推近,低头捻绒花,她手里这支绒花，能让枯枝重新开花,audio/A01.wav,,
-S02,4.5,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,特写,固定,缓慢环绕,指尖劈丝,蚕丝劈成绒毛，铜丝拧出花瓣，一朵要三天,audio/A02.wav,,
-S03,9,4.5,char-ronghua,scene-courtyard,,中景,固定,缓慢拉远,庭中端坐,这门手艺叫绒花，谐音荣华，曾是宫廷贡品,audio/A03.wav,,
-S04,13.5,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,近景,固定,缓慢推近,抬眼望镜头,如今会做的人不到二十位，她说只要有人看，就不算失传,audio/A04.wav,,
+shot_id,start_s,dur_s,character,scene,prop,shot_type,camera,motion,fx,transition,action,line,audio_ref,ref_images,notes
+S01,0,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,近景,固定,缓慢推近,描线生长 + 纸纹呼吸,开场硬切,低头捻绒花,她手里这支绒花，能让枯枝重新开花,audio/A01.wav,,
+S02,4.5,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,特写,固定,缓慢环绕,描线生长 + 纸纹呼吸,叠化,指尖劈丝,蚕丝劈成绒毛，铜丝拧出花瓣，一朵要三天,audio/A02.wav,,
+S03,9,4.5,char-ronghua,scene-courtyard,,中景,固定,缓慢拉远,粒子浮尘 + 纸纹呼吸,墨滴,庭中端坐,这门手艺叫绒花，谐音荣华，曾是宫廷贡品,audio/A03.wav,,
+S04,13.5,4.5,char-ronghua,scene-courtyard,prop-velvet-flower,近景,固定,缓慢推近,描线生长 + 纸纹呼吸,硬切,抬眼望镜头,如今会做的人不到二十位，她说只要有人看，就不算失传,audio/A04.wav,,

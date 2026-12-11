@@ -93,11 +93,13 @@
 - 单镜 ≤ 6 秒；运镜只做微动。
 - 有台词的镜头用近景正脸，避免侧脸、远景、遮挡。
 - 每镜记录 prompt + take 数 + 废片原因。
+- 动效按 `studio/spec/motion-spec.md`：分镜必须填 `motion`/`fx`/`transition`；程序化渲染的每镜 prompt 必须有"## 动效设计"，每镜至少两层在动；固定机位 ≤25%，同机位同动效不连用 3 镜，≥5 镜至少 2 种转场。
 
 ### 2.5 工具选择
 
 - 调用任何工具前先 `./studio/run env`，确认能力与 API 密钥状态；MISS 的先报告安装/配置方式，不假装成功。
 - **计划阶段先定工具计划**：`run plan <ep>` 推荐并 `--confirm`；确认后整条流程按计划执行，改计划必须重新确认。
+- **配音（tts）同样先计划后调用**：`plan --set tts=local:...` 锁定工具，`run tts` 按 `audio.csv` 逐句合成并记账；声线档案（profile/seed/language）写进声线卡机器参数块，同集不换。
 - **生成类（出图/出视频/口型）默认走第三方 API**：用 `pick` 锁定供应商、`spend` 记账，同一集不中途更换。
 - 不用第三方时按计划走本地开源或程序化（Remotion/HyperFrames/Three.js/FFmpeg）。
 - 非生成类（配音/字幕/剪辑/插帧）优先本地开源工具（见 `studio/capabilities.json`）。
@@ -108,6 +110,7 @@
 - 发布必须勾选 AIGC 声明；`publish.aigc` 为 `true` 才可推进。
 - 真人声音克隆必须本人书面授权。
 - 音乐使用商用曲库或明确可商用条款，来源记入 `publish.music`。
+- 外部素材只用许可白名单（Pexels/Pixabay/CC0/CC BY/CC BY-SA/Public Domain），逐文件登记 `footage/sources.csv`；来源不明、带水印/品牌的一律不用（见 `studio/spec/materials-spec.md`）。
 - 非遗、历史、人物事实必须核验。
 
 ## 3. 验证规则

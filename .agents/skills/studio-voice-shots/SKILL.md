@@ -21,26 +21,28 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 
 ## 步骤（tts-lipsync 为例）
 
-1. **声线卡**：用 `tts` 克隆（CosyVoice2），音色/语速/情感锁死。
-2. **分句合成**：逐句出 wav，写 `audio.csv`（text/file/dur）。
-3. **试听**：签核 `audio.attest-audio`。
-4. **生成**：先音频后画面；I2V 微动或口型驱动。
-5. **抽卡**：每镜记录 take 数与废片原因；崩脸/崩手局部重绘或换镜。
-6. **口型抽检**：每句首/中/尾帧。
+1. **声线卡**：用 `tts` 克隆（Voicebox 并列首选 / CosyVoice2），音色/语速/情感锁死；文末写机器参数块（tool/profile_id/language/seed）。
+2. **选工具**：`plan --set tts=local:voicebox --confirm`；`pick <ep> --capability tts` 会探活并按 auto_order 推荐。
+3. **分句合成**：`run tts <ep>` 逐句出 48kHz wav，自动回填 `audio.csv` 的 file/dur、写 `locks.toolchain.tts` 与台账；无服务用 `mock` 演练。
+4. **试听**：签核 `audio.attest-audio`。
+5. **生成**：先音频后画面；I2V 微动或口型驱动。
+6. **抽卡**：每镜记录 take 数与废片原因；崩脸/崩手局部重绘或换镜。
+7. **口型抽检**：每句首/中/尾帧。
 
 ## 能力与工具
 
-- `tts`：CosyVoice2（6GB 可跑）→ GPT-SoVITS → edge-tts 兜底
+- `tts`：Voicebox（REST，中文用 Qwen3-TTS；`run tts` 内置）→ OpenAI 兼容 `/v1/audio/speech`（`--api openai`）→ CosyVoice2（6GB 可跑）→ GPT-SoVITS → edge-tts 兜底（不支持克隆）
+- `music-gen`：ACE-Step → MusicGen
 - `lipsync`：MuseTalk / LatentSync / Wav2Lip / LivePortrait
 - `image2video`：Wan2.1 1.3B（480p）、AnimateDiff（微动）
 - `interpolation`：rife-ncnn-vulkan（成片前统一 60fps）
-- 调用前 `./studio/run env`；调用后写 `locks.toolchain` 与 `locks.tts/video_model/seed`
+- 调用前 `./studio/run env --capability tts`；调用后写 `locks.toolchain`、`locks.tts/video_model/seed`
 
 ## 门禁对应
 
 | 工序 | 检查 | 签核 |
 |---|---|---|
-| audio | `audio.csv-exists` `audio.header` `audio.files` `audio.coverage` `audio.voice-cards`（native-av 跳过 files） | `audio.attest-audio` |
+| audio | `audio.csv-exists` `audio.header` `audio.files` `audio.durations` `audio.coverage` `audio.voice-cards` `audio.voice-lock`（native-av 跳过 files） | `audio.attest-audio` |
 | music | `music.track` `music.duration` | `music.attest-music` |
 | shots | `shots.dirs` `shots.prompt-md` `shots.takes` `shots.refs`（native-av 加 `shots.audio-brief`） | `shots.attest-consistency`（drama/talking 加 `shots.attest-lipsync`） |
 
@@ -48,5 +50,8 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 
 - 先出画面再配音 → 口型与情绪脱节，返工最贵。
 - take 不记录 → 命中率无法复盘。
-- 同集换声线/换模型 → 音色与画风漂。
+- 同集换声线/换模型 → 音色与画风漂；`audio.voice-lock` 会拦工具/档案不一致。
 - native-av 不支持的语言 → 口型崩，退回 tts-lipsync。
+- 没启动 Voicebox 就 `run tts` → 明确 FAIL；先 `env --capability tts` 探活。
+- 换机器后探活全 MISS → 检查解释器与 PATH；probe 里的 `{python}` 会用当前执行器解释器。
+- 用 OmniVoice 出商用片 → 权重 CC-BY-NC，违规。

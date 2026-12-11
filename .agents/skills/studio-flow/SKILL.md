@@ -41,9 +41,11 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 ./studio/run guide <episode-dir>        # 当前工序的创作引导（步骤/示例/坑）
 ./studio/run check <episode-dir>
 ./studio/run attest <episode-dir> <ID> --note "依据"          # AI 用 --by ai（默认）
-./studio/run approve <episode-dir> brief|script|shots         # 仅用户本人终端执行
+./studio/run approve <episode-dir> brief|script|shots         # 用户确认后由 AI 执行
+./studio/run tts <episode-dir>                                # 按 audio.csv 逐句合成（Voicebox）
 ./studio/run advance <episode-dir>
 ./studio/run scaffold <episode-dir>
+./studio/run migrate <episode-dir>                            # 旧集补 schema
 ```
 
 进入每道工序先读 `guide`，按引导创作；`next` 会显示本步产出与三步要点。
@@ -81,5 +83,6 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 - 禁止手改 `episode.json.status`、`approvals` 或删签核记录。
 - 禁止在用户未确认时执行 approve 或以 owner 名义签核；确认记录必须写明依据（`--note`）。
 - 禁止调换"先声音后画面"；声音来源以 `episode.json.audio_mode` 为准，同一集不混用。
+- 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`，节奏按 `studio/spec/motion-spec.md`。
 - 禁止把"平台生成成功"说成"门禁通过"。
 - AIGC 标识、真人声音授权、史实核验三项缺一不可。

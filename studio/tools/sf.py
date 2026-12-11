@@ -12,12 +12,16 @@ import csv
 import hashlib
 import json
 import os
-import random
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
 from datetime import datetime
 from pathlib import Path
 
@@ -40,10 +44,18 @@ PLAN_CAPS = {
     "talking": ["image", "video", "lipsync", "render"],
     "graphic": ["render"],
     "montage": ["render"],
-    "mv": ["image", "video", "render"],
+    "mv": ["image", "video", "music-gen", "render"],
     "localize": ["render"],
 }
 CAP_TO_PROVIDER = {"image": "image-gen", "video": "image2video", "lipsync": "lipsync"}
+LOCAL_CAPS = {"tts", "music-gen"}
+TTS_MODES = {"voiceover", "tts-lipsync"}
+VOICEBOX_DEFAULT = "http://127.0.0.1:17493"
+VOICEBOX_ENV = "VOICEBOX_BASE_URL"
+TTS_BASE_ENV = "STUDIO_FLOW_TTS_BASE_URL"
+VOICEBOX_ENGINES = {"qwen", "qwen_custom_voice", "qwen_voice_design", "luxtts",
+                    "chatterbox", "chatterbox_turbo", "tada", "kokoro", "omnivoice"}
+VOICEBOX_ENGINE_ALIASES = {"qwen3-tts": "qwen", "qwen-tts": "qwen", "qwen3tts": "qwen"}
 
 GUIDES = {
     "brief": ("01-brief.md", "一页选题卡：钩子、受众、信息点、事实出处"),
@@ -62,14 +74,15 @@ ACTION = {
     "script": ["钩子句 → 主体 → 金句", "一句一镜，标 [Sxx]", "按 3.2 字/秒控时长"],
     "board": ["一句一镜，单镜 1–6 秒", "台词镜近景，运镜只写微动", "填资产 ID，然后 run scaffold"],
     "assets": ["先定妆三视图并锁定版本", "服化细节文字化（防漂关键）", "场景空镜 + 道具特写 + 声线试音"],
-    "audio": ["声线参数定死，全集不换", "逐句合成并试听", "写 audio.csv 并核对专名读法"],
+    "audio": ["声线参数定死，全集不换", "逐句合成并试听（run tts 或手工）", "写 audio.csv 并核对专名读法"],
     "music": ["定风格，一次生成 3–5 版", "裁到目标时长", "标副歌/重拍节点"],
     "shots": ["pick 锁定供应商", "用微动提示词逐镜生成", "抽卡记废片、抽检一致性、spend 记账"],
     "edit": ["台词与画面逐句对齐", "字幕校对 + 统一调色", "RIFE 插帧、响度 -14、导出 60fps"],
     "review": ["找 3 人做冷启动测试", "复检崩坏镜头与合规四项", "写结论 pass 或 fail"],
     "publish": ["封面/标题/话题/合集", "勾选 AIGC 标识并截图", "24 小时后回填数据"],
 }
-SB_HEADER = ["shot_id", "dur_s", "character", "scene", "prop", "shot_type", "camera", "motion", "line", "audio_ref", "ref_images"]
+SB_HEADER = ["shot_id", "dur_s", "character", "scene", "prop", "shot_type", "camera", "motion", "fx", "transition", "line", "audio_ref", "ref_images"]
+MOTION_STILL = {"", "固定", "无", "static"}
 AUDIO_HEADER = ["seg_id", "shot_id", "speaker", "voice_id", "text", "file", "dur_s"]
 VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".flac", ".aac"}
@@ -102,6 +115,15 @@ def load_pipeline(pid: str) -> dict:
         ids = sorted(x.stem for x in PIPELINES.glob("*.json"))
         sys.exit(f"[FAIL] 未知管线 {pid}；可选：{ids}")
     return json.loads(read_text(p))
+
+
+def plan_caps(ep: "EP") -> list[str]:
+    """计划需要确认的能力；tts 仅在声音模式确实走 TTS 时要求。"""
+    caps = list(PLAN_CAPS.get(ep.pipeline_id, []))
+    mode = ep.data.get("audio_mode") or "voiceover"
+    if mode in TTS_MODES and "audio" in ep.stages and "tts" not in caps:
+        caps.insert(caps.index("render") if "render" in caps else len(caps), "tts")
+    return caps
 
 
 class EP:
@@ -177,6 +199,218 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+FOOTAGE_EXT = {".mp4", ".mov", ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".webp"}
+USER_AGENT = "studio-flow/1.2 (+https://github.com/fishlikewater/studio-flow)"
+
+
+def license_ok(value: str) -> bool:
+    v = (value or "").strip().lower().replace("_", "-")
+    if not v:
+        return False
+    if "pexels" in v or "pixabay" in v or "public domain" in v or "cc0" in v:
+        return True
+    if "cc by" in v or "cc-by" in v:
+        if any(k in v for k in ("-nc", " nc", "noncommercial", "-nd", " nd", "noderiv")):
+            return False
+        return True
+    return False
+
+
+def footage_media(ep: EP) -> list[Path]:
+    d = ep.dir / "footage"
+    if not d.is_dir():
+        return []
+    return sorted(p for p in d.rglob("*")
+                  if p.is_file() and p.suffix.lower() in FOOTAGE_EXT)
+
+
+def read_sources(ep: EP) -> list[dict]:
+    p = ep.dir / "footage" / "sources.csv"
+    if not p.exists():
+        return []
+    with p.open("r", encoding="utf-8-sig", newline="") as f:
+        return [row for row in csv.DictReader(f) if (row.get("file") or "").strip()]
+
+
+def footage_issues(ep: EP) -> tuple[list[Path], list[str], list[str], list[str]]:
+    """返回 (素材文件, 无台账, 许可/来源不全, hash 不符)。"""
+    files = footage_media(ep)
+    rows = read_sources(ep)
+    by_name = {(r.get("file") or "").replace("\\", "/").split("/")[-1]: r for r in rows}
+    missing = [f.name for f in files if f.name not in by_name]
+    bad = [r.get("file") or "?" for r in rows
+           if not license_ok(r.get("license"))
+           or not (r.get("source_url") or r.get("page_url") or "").strip()
+           or not (r.get("author") or "").strip()]
+    mismatched = []
+    for f in files:
+        r = by_name.get(f.name)
+        expect = (r.get("sha256") or "").strip().lower() if r else ""
+        if expect and _file_sha256(f).lower() != expect:
+            mismatched.append(f.name)
+    return files, missing, bad, mismatched
+
+
+def _stock_get(url: str, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _search_pexels(cap: str, query: str, count: int, key: str) -> list[dict]:
+    q = urllib.parse.quote(query)
+    out: list[dict] = []
+    if cap == "stock-video":
+        data = _stock_get(
+            f"https://api.pexels.com/videos/search?query={q}&per_page={count}&orientation=portrait",
+            {"Authorization": key})
+        for v in data.get("videos") or []:
+            files = v.get("video_files") or []
+            if not files:
+                continue
+            f = sorted(files, key=lambda x: (x.get("height") or 0, x.get("width") or 0))[-1]
+            out.append({
+                "provider": "pexels", "kind": "video", "id": str(v.get("id")),
+                "title": (v.get("user") or {}).get("name") or f"pexels-{v.get('id')}",
+                "width": f.get("width"), "height": f.get("height"),
+                "duration": v.get("duration"),
+                "author": (v.get("user") or {}).get("name") or "",
+                "license": "Pexels License", "license_url": "https://www.pexels.com/license/",
+                "page_url": v.get("url") or "",
+                "download_url": f.get("link"), "ext": ".mp4",
+            })
+    else:
+        data = _stock_get(
+            f"https://api.pexels.com/v1/search?query={q}&per_page={count}&orientation=portrait",
+            {"Authorization": key})
+        for p in data.get("photos") or []:
+            src = p.get("src") or {}
+            out.append({
+                "provider": "pexels", "kind": "image", "id": str(p.get("id")),
+                "title": (p.get("alt") or f"pexels-{p.get('id')}")[:60],
+                "width": p.get("width"), "height": p.get("height"), "duration": None,
+                "author": p.get("photographer") or "",
+                "license": "Pexels License", "license_url": "https://www.pexels.com/license/",
+                "page_url": p.get("url") or "",
+                "download_url": src.get("original") or src.get("large2x"), "ext": ".jpg",
+            })
+    return out
+
+
+def _search_pixabay(cap: str, query: str, count: int, key: str) -> list[dict]:
+    q = urllib.parse.quote(query)
+    out: list[dict] = []
+    if cap == "stock-video":
+        data = _stock_get(
+            f"https://pixabay.com/api/videos/?key={key}&q={q}&per_page={count}&safesearch=true")
+        for h in data.get("hits") or []:
+            v = (h.get("videos") or {}).get("large") or (h.get("videos") or {}).get("medium") or {}
+            if not v.get("url"):
+                continue
+            out.append({
+                "provider": "pixabay", "kind": "video", "id": str(h.get("id")),
+                "title": (h.get("tags") or f"pixabay-{h.get('id')}")[:60],
+                "width": v.get("width"), "height": v.get("height"),
+                "duration": h.get("duration"),
+                "author": h.get("user") or "",
+                "license": "Pixabay License", "license_url": "https://pixabay.com/service/license-summary/",
+                "page_url": h.get("pageURL") or "",
+                "download_url": v.get("url"), "ext": ".mp4",
+            })
+    else:
+        data = _stock_get(
+            f"https://pixabay.com/api/?key={key}&q={q}&per_page={count}&image_type=photo&safesearch=true")
+        for h in data.get("hits") or []:
+            out.append({
+                "provider": "pixabay", "kind": "image", "id": str(h.get("id")),
+                "title": (h.get("tags") or f"pixabay-{h.get('id')}")[:60],
+                "width": h.get("imageWidth"), "height": h.get("imageHeight"), "duration": None,
+                "author": h.get("user") or "",
+                "license": "Pixabay License", "license_url": "https://pixabay.com/service/license-summary/",
+                "page_url": h.get("pageURL") or "",
+                "download_url": h.get("largeImageURL") or h.get("webformatURL"), "ext": ".jpg",
+            })
+    return out
+
+
+def _search_openverse(cap: str, query: str, count: int) -> list[dict]:
+    if cap != "stock-image":
+        sys.exit("[FAIL] Openverse 只有图片；视频请用 --provider pexels 或 pixabay")
+    q = urllib.parse.quote(query)
+    data = _stock_get(
+        f"https://api.openverse.org/v1/images/?q={q}&page_size={count}&license_type=commercial")
+    out = []
+    for r in data.get("results") or []:
+        lic = " ".join(x for x in ("CC", (r.get("license") or "").upper(),
+                                   r.get("license_version") or "") if x).strip()
+        if not license_ok(lic):
+            continue
+        ext = Path(urllib.parse.urlparse(r.get("url") or "").path).suffix or ".jpg"
+        out.append({
+            "provider": "openverse", "kind": "image", "id": str(r.get("id")),
+            "title": (r.get("title") or "")[:60],
+            "width": r.get("width"), "height": r.get("height"), "duration": None,
+            "author": r.get("creator") or "",
+            "license": lic.strip(), "license_url": r.get("license_url") or "",
+            "page_url": r.get("foreign_landing_url") or "",
+            "download_url": r.get("url"), "ext": ext,
+        })
+    return out
+
+
+STOCK_SEARCH = {"pexels": _search_pexels, "pixabay": _search_pixabay, "openverse": _search_openverse}
+STOCK_KEYS = {"pexels": "PEXELS_API_KEY", "pixabay": "PIXABAY_API_KEY", "openverse": None}
+
+
+def default_stock_provider() -> str:
+    if os.environ.get("PEXELS_API_KEY", "").strip():
+        return "pexels"
+    if os.environ.get("PIXABAY_API_KEY", "").strip():
+        return "pixabay"
+    sys.exit("[FAIL] 未配置素材库密钥：设置 PEXELS_API_KEY 或 PIXABAY_API_KEY（Openverse 无密钥，仅图片，用 --provider openverse）")
+
+
+def stock_search(provider: str, cap: str, query: str, count: int) -> list[dict]:
+    fn = STOCK_SEARCH.get(provider)
+    if not fn:
+        sys.exit(f"[FAIL] 不支持的供应商 {provider}；可选：{', '.join(STOCK_SEARCH)}"
+                 "（OpenMontage 请先用它下载到 footage/，再补 sources.csv）")
+    env_name = STOCK_KEYS.get(provider)
+    key = os.environ.get(env_name, "").strip() if env_name else ""
+    if env_name and not key:
+        sys.exit(f"[FAIL] 缺少 {env_name}：{provider} 检索需要密钥（只走环境变量，不写入仓库）")
+    return fn(cap, query, count, key) if provider != "openverse" else fn(cap, query, count)
+
+
+def _download(url: str, dest: Path) -> tuple[str, int]:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256()
+    size = 0
+    with urllib.request.urlopen(req, timeout=120) as resp, dest.open("wb") as f:
+        while True:
+            chunk = resp.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            h.update(chunk)
+            size += len(chunk)
+    return h.hexdigest(), size
+
+
+def _append_source(ep: EP, row: dict) -> None:
+    p = ep.dir / "footage" / "sources.csv"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    header = ["file", "kind", "provider", "title", "page_url", "download_url",
+              "author", "license", "license_url", "downloaded_at", "sha256", "query", "notes"]
+    new = not p.exists()
+    with p.open("a", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=header)
+        if new:
+            w.writeheader()
+        w.writerow({k: row.get(k, "") for k in header})
+
+
 def approval_digest(ep: EP, section: str) -> str | None:
     """当前可确认产物的摘要；产物缺失返回 None。brief 摘要含输出规格（改规格也需重新确认）。"""
     if section == "brief":
@@ -226,6 +460,126 @@ def find_tool(name: str) -> str | None:
         for p in render.glob(f"**/node_modules/@remotion/compositor-*/{name}.exe"):
             return str(p)
     return None
+
+
+def load_capabilities() -> dict:
+    return json.loads(read_text(ROOT / "studio" / "capabilities.json")).get("capabilities", {})
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
+
+
+def capability_entries(key: str) -> list[dict]:
+    """能力的候选工具：auto_order（如 tts 并列首选）→ preferred → alternatives。"""
+    cap = load_capabilities().get(key) or {}
+    preferred = cap.get("preferred")
+    raw = [preferred, *(cap.get("alternatives") or [])]
+    items = [dict(x) for x in raw if isinstance(x, dict)]
+    for idx, item in enumerate(items):
+        item.setdefault("id", _slug(item.get("tool", "")) or _slug(item.get("repo", "")) or f"tool-{idx + 1}")
+        item.setdefault("route", "local")
+    order = [str(x) for x in cap.get("auto_order") or []]
+    if order:
+        rank = {x: i for i, x in enumerate(order)}
+        items.sort(key=lambda x: rank.get(x.get("id"), len(rank)))
+    return items
+
+
+def probe_http(url: str, timeout: float = 2.0) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return 200 <= int(getattr(r, "status", 200)) < 300
+    except Exception:
+        return False
+
+
+def probe_entry(entry: dict, cap: dict) -> bool | None:
+    """探测单个工具：支持 http 服务与本地命令；{python} 自动换成当前解释器。"""
+    p = entry.get("probe") or {}
+    if p.get("http"):
+        return probe_http(str(p["http"]), float(p.get("timeout_s") or 2))
+    cmd = p.get("cmd")
+    if cmd:
+        raw = str(cmd)
+        if "{python}" in raw:
+            argv = [sys.executable, *shlex.split(raw.replace("{python}", "", 1).strip())]
+        else:
+            argv = shlex.split(raw)
+        try:
+            timeout = int(p.get("timeout_s") or 20)
+            return subprocess.run(argv, capture_output=True, timeout=timeout).returncode == 0
+        except Exception:
+            return False
+    return None
+
+
+def resolve_tts_provider() -> tuple[str | None, dict | None, bool]:
+    """按 auto_order + 探活返回推荐 TTS 工具；都不可用时回落第一候选并标不可用。"""
+    cap = load_capabilities().get("tts") or {}
+    entries = capability_entries("tts")
+    for e in entries:
+        if probe_entry(e, cap):
+            return e.get("id"), e, True
+    first = entries[0] if entries else None
+    return (first.get("id") if first else None), first, False
+
+
+def voice_card_params(path: Path) -> dict | None:
+    """声线卡里的 JSON 参数块（tool/profile_id/engine/model/language/seed）。"""
+    if not path.is_file():
+        return None
+    m = re.search(r"```json\s*(.*?)```", read_text(path), re.S)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1).strip())
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def voice_card_authorization(text: str) -> str | None:
+    """声线卡「- 授权：…」行的值；没有该行返回 None。"""
+    for line in text.splitlines():
+        m = re.match(r"\s*[-*]?\s*授权[^:：]*[:：]\s*(.*)$", line)
+        if m:
+            return m.group(1).strip()
+    return None
+
+
+def _http_json(url: str, payload: dict | None = None, timeout: float = 180.0) -> dict:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data else {}
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw.decode("utf-8")) if raw else {}
+
+
+def _http_bytes(url: str, timeout: float = 120.0) -> bytes:
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return r.read()
+
+
+def _mock_audio_path(ep: EP, file_rel: str) -> Path | None:
+    if not (file_rel or "").strip():
+        return None
+    p = ep.dir / file_rel
+    for suffix in (p.suffix, ".wav"):
+        cand = p.with_name(p.stem + ".mock" + suffix)
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _write_silent_wav(path: Path, seconds: float = 0.1, rate: int = 48000) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(rate * seconds))
 
 
 def measure_loudness(ffmpeg: str, path: Path) -> tuple[float, float] | None:
@@ -295,7 +649,7 @@ def checks_brief(ep: EP) -> list[dict]:
         out.append(result("brief.sections", False, "brief.md 缺失"))
         out.append(result("brief.size", False, "brief.md 缺失"))
     plan = ep.data.get("tool_plan") or {}
-    need = PLAN_CAPS.get(ep.pipeline_id, [])
+    need = plan_caps(ep)
     miss = [c for c in need if not (plan.get(c) or {}).get("tool")]
     plan_ok = plan.get("confirmed") is True and not miss
     out.append(result("brief.tool-plan", plan_ok,
@@ -332,13 +686,51 @@ def checks_script(ep: EP) -> list[dict]:
     return out
 
 
+def board_motion(rows: list[dict]) -> dict:
+    n = len(rows)
+    sid = lambda i: rows[i].get("shot_id") or "?"
+    motions = [(r.get("motion") or "").strip() for r in rows]
+    fx = [(r.get("fx") or "").strip() for r in rows]
+    trans = [(r.get("transition") or "").strip() for r in rows]
+    gaps = [sid(i) for i in range(n)
+            if not motions[i] or not fx[i] or (i > 0 and not trans[i])]
+    still = [sid(i) for i in range(n) if motions[i] in MOTION_STILL]
+    still_ok = len(still) <= max(1, n // 4)
+    streak = []
+    run = 1
+    for i in range(1, n):
+        prev = ((rows[i - 1].get("camera") or "").strip(), motions[i - 1])
+        cur = ((rows[i].get("camera") or "").strip(), motions[i])
+        run = run + 1 if cur == prev else 1
+        if run >= 3:
+            streak.append(sid(i))
+    distinct_trans = {t for t in trans[1:] if t}
+    variety_ok = n < 5 or len(distinct_trans) >= 2
+    ok = not gaps and still_ok and not streak and variety_ok
+    if ok:
+        detail = f"{n} 镜动效字段齐全；固定机位 {len(still)} 个；转场 {len(distinct_trans)} 种"
+    else:
+        parts = []
+        if gaps:
+            parts.append(f"缺 motion/fx/transition：{gaps}")
+        if not still_ok:
+            parts.append(f"固定机位过多（≤{max(1, n // 4)}）：{still}")
+        if streak:
+            parts.append(f"同机位同动效连用 3 镜：{streak}")
+        if not variety_ok:
+            parts.append(f"转场仅 {sorted(distinct_trans) or '0'} 种；≥5 镜需 ≥2 种")
+        detail = "；".join(parts)
+    return result("board.motion", ok, detail)
+
+
 def checks_board(ep: EP) -> list[dict]:
     rows = read_storyboard(ep)
     if rows is None:
         return [result("board.csv-exists", False, "缺少 storyboard.csv"),
                 result("board.header", False, "缺少 storyboard.csv"),
                 result("board.shot-duration", False, "缺少 storyboard.csv"),
-                result("board.duration-match", False, "缺少 storyboard.csv")]
+                result("board.duration-match", False, "缺少 storyboard.csv"),
+                result("board.motion", False, "缺少 storyboard.csv")]
     out = [result("board.csv-exists", True, "storyboard.csv 存在")]
     header = list(rows[0].keys()) if rows else []
     missing = [c for c in SB_HEADER if c not in header]
@@ -351,6 +743,7 @@ def checks_board(ep: EP) -> list[dict]:
             durs.append(0.0)
     bad = [r.get("shot_id") for r, d in zip(rows, durs) if not (0 < d <= 6)]
     out.append(result("board.shot-duration", not bad, "全部 ≤6s" if not bad else f"超限/非法：{bad}"))
+    out.append(board_motion(rows))
     est = script_estimate(ep)
     total = round(sum(durs), 1)
     if est:
@@ -363,39 +756,99 @@ def checks_board(ep: EP) -> list[dict]:
 
 def checks_assets(ep: EP) -> list[dict]:
     pid = ep.pipeline_id
+    files = footage_media(ep)
+    out: list[dict] = []
     if pid == "montage":
-        d = ep.dir / "footage"
-        files = [p for p in d.rglob("*") if p.is_file()] if d.is_dir() else []
-        out = [result("assets.footage-dir", bool(files), f"footage/ 素材 {len(files)} 个" if files else "footage/ 无素材")]
-        src = d / "sources.md"
-        t = read_text(src) if src.exists() else ""
-        ok = bool(t) and any(k in t for k in ("来源", "许可", "license", "License"))
-        out.append(result("assets.footage-sources", ok, "来源/许可已记录" if ok else "缺 footage/sources.md 或未写来源/许可"))
-        return out
-
-    required = ep.data.get("required_assets") or []
-    missing = []
-    for kind in required:
-        d = ASSETS / ASSET_DIRS.get(kind, kind + "s")
-        if not d.is_dir() or not list(d.glob("*.md")):
-            missing.append(kind)
-    out = [result("assets.cards", not missing,
-                  f"资产类型齐备：{required}" if not missing else f"缺资产类型：{missing}")]
-
-    rows = read_storyboard(ep) or []
-    bad = []
-    for r in rows:
-        for kind, field in (("characters", "character"), ("scenes", "scene"), ("props", "prop")):
-            for aid in re.split(r"[;+]", (r.get(field) or "").strip()):
-                aid = aid.strip()
-                if aid and not (ASSETS / kind / f"{aid}.md").exists():
-                    bad.append(aid)
-    if rows:
-        out.append(result("assets.refs", not bad,
-                          "分镜引用的资产卡齐全" if not bad else f"缺资产卡：{sorted(set(bad))}"))
+        out.append(result("assets.footage-dir", bool(files),
+                          f"footage/ 素材 {len(files)} 个" if files else "footage/ 无素材（run fetch 或手工放入）"))
     else:
-        out.append(result("assets.refs", None, "无分镜表，跳过引用检查"))
+        required = ep.data.get("required_assets") or []
+        missing = []
+        for kind in required:
+            d = ASSETS / ASSET_DIRS.get(kind, kind + "s")
+            if not d.is_dir() or not list(d.glob("*.md")):
+                missing.append(kind)
+        out.append(result("assets.cards", not missing,
+                          f"资产类型齐备：{required}" if not missing else f"缺资产类型：{missing}"))
+
+        rows = read_storyboard(ep) or []
+        bad = []
+        for r in rows:
+            for kind, field in (("characters", "character"), ("scenes", "scene"), ("props", "prop")):
+                for aid in re.split(r"[;+]", (r.get(field) or "").strip()):
+                    aid = aid.strip()
+                    if aid and not (ASSETS / kind / f"{aid}.md").exists():
+                        bad.append(aid)
+        if rows:
+            out.append(result("assets.refs", not bad,
+                              "分镜引用的资产卡齐全" if not bad else f"缺资产卡：{sorted(set(bad))}"))
+        else:
+            out.append(result("assets.refs", None, "无分镜表，跳过引用检查"))
+
+    if pid == "montage" or files:
+        _, missing_rows, bad_lic, mismatched = footage_issues(ep)
+        sources_ok = bool(files) and not missing_rows
+        if sources_ok:
+            msg = f"sources.csv 覆盖 {len(files)} 个素材"
+        elif not files:
+            msg = "footage/ 无素材，sources.csv 无从核对"
+        else:
+            msg = f"未登记来源/许可：{missing_rows[:8]}（用 run fetch 下载会自动登记）"
+        out.append(result("assets.footage-sources", sources_ok, msg))
+        lic_ok = bool(files) and not bad_lic and not mismatched
+        det = []
+        if bad_lic:
+            det.append(f"许可/作者/来源缺失：{bad_lic[:8]}")
+        if mismatched:
+            det.append(f"hash 与台账不符：{mismatched[:5]}")
+        out.append(result("assets.footage-license", lic_ok,
+                          "素材许可白名单内、hash 一致" if lic_ok
+                          else ("；".join(det) if det else "无素材可核")))
+    else:
+        out.append(result("assets.footage-sources", None, "未使用外部素材；需要 b-roll 用 run fetch"))
     return out
+
+
+def _audio_voice_lock(ep: EP, voice_ids: list[str]) -> dict:
+    if not voice_ids:
+        return result("audio.voice-lock", None, "未引用声线卡，跳过锁定检查")
+    params, problems = {}, []
+    no_params = []
+    for vid in voice_ids:
+        path = ASSETS / "voices" / f"{vid}.md"
+        if not path.is_file():
+            continue
+        auth = voice_card_authorization(read_text(path))
+        if auth is None or not auth:
+            problems.append(f"{vid} 缺授权说明")
+        cp = voice_card_params(path)
+        if cp is None:
+            no_params.append(vid)
+            continue
+        params[vid] = cp
+        tool = str(cp.get("tool") or "").strip().lower()
+        if not tool:
+            problems.append(f"{vid} 缺 tool")
+        if not cp.get("language"):
+            problems.append(f"{vid} 缺 language")
+        if tool in ("voicebox", "openai", "openai-compatible") and not cp.get("profile_id"):
+            problems.append(f"{vid} 缺 profile_id")
+    if not params:
+        if problems:
+            return result("audio.voice-lock", False, "；".join(problems))
+        return result("audio.voice-lock", None, "声线卡无机器参数块（建议按模板补 JSON 参数块）")
+    if no_params:
+        problems.append(f"部分声线卡缺机器参数块：{no_params}")
+    tools = {str(cp.get("tool") or "").strip().lower() for cp in params.values()}
+    tools.discard("")
+    if len(tools) > 1:
+        problems.append(f"同集用了多个 TTS 工具：{sorted(tools)}")
+    lock = ((ep.data.get("locks") or {}).get("toolchain") or {}).get("tts") or {}
+    locked = str(lock.get("provider") or "").strip().lower()
+    if locked and locked not in tools:
+        problems.append(f"锁定工具 {locked} 与声线卡 {sorted(tools)} 不一致")
+    return result("audio.voice-lock", not problems,
+                  f"声线参数锁定：{', '.join(sorted(params))}" if not problems else "；".join(problems))
 
 
 def checks_audio(ep: EP) -> list[dict]:
@@ -405,7 +858,8 @@ def checks_audio(ep: EP) -> list[dict]:
                 result("audio.header", False, "缺少 audio.csv"),
                 result("audio.files", False, "缺少 audio.csv"),
                 result("audio.coverage", False, "缺少 audio.csv"),
-                result("audio.voice-cards", False, "缺少 audio.csv")]
+                result("audio.voice-cards", False, "缺少 audio.csv"),
+                result("audio.voice-lock", False, "缺少 audio.csv")]
     mode = ep.data.get("audio_mode", "voiceover")
     out = [result("audio.csv-exists", True, "audio.csv 存在")]
     header = list(rows[0].keys()) if rows else []
@@ -415,32 +869,47 @@ def checks_audio(ep: EP) -> list[dict]:
         out.append(result("audio.files", None, "原生音画同步：无独立音频，声音随 shots 生成"))
         out.append(result("audio.native-av", None, "须在 edit 验收成片音轨与口型"))
     else:
-        no_file = [r.get("seg_id") for r in rows if not (ep.dir / (r.get("file") or "")).is_file()]
-        tiny = [r.get("seg_id") for r in rows
-                if (ep.dir / (r.get("file") or "")).is_file()
-                and (ep.dir / (r.get("file") or "")).stat().st_size < 2048]
+        missing_real, mocks, tiny = [], [], []
+        for r in rows:
+            seg = r.get("seg_id")
+            rel = (r.get("file") or "").strip()
+            f = ep.dir / rel if rel else None
+            if f and f.is_file() and f.stat().st_size >= 2048:
+                continue
+            if _mock_audio_path(ep, rel):
+                mocks.append(seg)
+            elif f and f.is_file():
+                tiny.append(seg)
+            else:
+                missing_real.append(seg)
         problems = []
-        if no_file:
-            problems.append(f"缺音频文件：{no_file}")
+        if missing_real:
+            problems.append(f"缺音频文件：{missing_real}")
         if tiny:
             problems.append(f"空壳/损坏（<2KB）：{tiny}")
-        out.append(result("audio.files", not problems, "音频文件齐全" if not problems else "；".join(problems)))
+        if problems:
+            out.append(result("audio.files", False, "；".join(problems)))
+        elif mocks:
+            out.append(result("audio.files", None, f"演练占位（.mock.）{len(mocks)} 段；发布前须替换为真实音频"))
+        else:
+            out.append(result("audio.files", True, "音频文件齐全"))
         exe = find_tool("ffprobe")
         if exe:
             bad_dur = []
             for r in rows:
-                f = ep.dir / (r.get("file") or "")
+                rel = (r.get("file") or "").strip()
+                f = ep.dir / rel if rel else None
                 try:
                     claimed = float(r.get("dur_s") or 0)
                 except ValueError:
                     claimed = 0.0
-                if not f.is_file() or not claimed:
+                if not f or not f.is_file() or not claimed or _mock_audio_path(ep, rel):
                     continue
                 actual = probe_audio(f, exe)
-                if actual and abs(actual - claimed) > max(claimed * 0.3, 0.5):
+                if actual and abs(actual - claimed) > max(claimed * 0.2, 0.5):
                     bad_dur.append(f"{r.get('seg_id')} {claimed:g}s≠{actual:.1f}s")
             out.append(result("audio.durations", not bad_dur,
-                              "实测时长与 audio.csv 一致（±30%）" if not bad_dur else f"时长不符：{bad_dur}"))
+                              "实测时长与 audio.csv 一致（±20%）" if not bad_dur else f"时长不符：{bad_dur}"))
         else:
             out.append(result("audio.durations", None, "ffprobe 不可用，跳过时长核对"))
     shot_ids = [str(int(m)) for ln in script_lines(ep) for m in re.findall(r"\[S(\d+)\]", ln)]
@@ -450,10 +919,10 @@ def checks_audio(ep: EP) -> list[dict]:
         out.append(result("audio.coverage", not miss, "台词段全部有音频" if not miss else f"缺台词段音频：{miss}"))
     else:
         out.append(result("audio.coverage", None, "剧本无 [Sxx] 台词段，跳过"))
-    no_card = sorted({r.get("voice_id") for r in rows
-                      if (r.get("voice_id") or "").strip()
-                      and not (ASSETS / "voices" / f"{r['voice_id'].strip()}.md").exists()})
+    voice_ids = sorted({(r.get("voice_id") or "").strip() for r in rows if (r.get("voice_id") or "").strip()})
+    no_card = [v for v in voice_ids if not (ASSETS / "voices" / f"{v}.md").exists()]
     out.append(result("audio.voice-cards", not no_card, "声线卡齐全" if not no_card else f"缺声线卡：{no_card}"))
+    out.append(_audio_voice_lock(ep, voice_ids))
     return out
 
 
@@ -506,10 +975,14 @@ def checks_shots(ep: EP) -> list[dict]:
     expect = expected_shots(ep)
     have = {p.name for p in shot_dirs(ep)}
     missing = [s for s in expect if s not in have]
-    out.append(result("shots.dirs", bool(expect) and not missing,
-                      f"{len(have)} 个镜头目录" if not missing else f"缺目录：{missing}"))
-    if not expect:
+    if expect:
+        out.append(result("shots.dirs", not missing,
+                          f"{len(have)} 个镜头目录" if not missing else f"缺目录：{missing}"))
+    else:
         out.append(result("shots.dirs", False, "无分镜表也无音频清单，无法确定镜头"))
+
+    plan = ep.data.get("tool_plan") or {}
+    route = (plan.get("video") or plan.get("render") or {}).get("route")
 
     no_prompt, no_take, bad_ref = [], [], []
     for s in expect:
@@ -533,14 +1006,40 @@ def checks_shots(ep: EP) -> list[dict]:
     out.append(result("shots.takes", bool(expect) and not no_take,
                       "take 记录齐全" if not no_take else f"无 take：{no_take}"))
     out.append(result("shots.refs", not bad_ref, "参考图存在" if not bad_ref else f"缺参考图：{bad_ref}"))
+    if route == "programmatic":
+        weak, cam_terms = [], set()
+        for s in expect:
+            pm = ep.dir / "shots" / s / "prompt.md"
+            t = read_text(pm) if pm.exists() else ""
+            seg = t.split("## 动效设计", 1)[1].split("\n## ", 1)[0] if "## 动效设计" in t else ""
+            hits = [k for k in ("运镜", "视差", "动效字幕", "转场", "分层", "节奏")
+                    if k in seg]
+            if not seg:
+                weak.append(f"{s}(缺动效设计)")
+            elif len(hits) < 3:
+                weak.append(f"{s}(动效要素不足：{hits})")
+            for k in ("推", "拉", "摇", "移", "俯仰", "手持", "缩放", "视差"):
+                if k in seg:
+                    cam_terms.add(k)
+        need = min(3, max(1, len(expect)))
+        variety_ok = len(cam_terms) >= need
+        ok = bool(expect) and not weak and variety_ok
+        if ok:
+            detail = f"动效设计齐全；运动语言 {len(cam_terms)} 类（{sorted(cam_terms)}）"
+        else:
+            parts = []
+            if weak:
+                parts.append(f"问题：{weak}")
+            if not variety_ok:
+                parts.append(f"运动语言仅 {sorted(cam_terms) or '0'} 类，需 ≥{need}")
+            detail = "；".join(parts)
+        out.append(result("shots.motion", ok, detail))
     if ep.data.get("audio_mode") == "native-av":
         no_audio = [s for s in expect
                     if "## 声音" not in read_text(ep.dir / "shots" / s / "prompt.md")]
         out.append(result("shots.audio-brief", not no_audio,
                           "声音简报齐全（音色/台词/语言）" if not no_audio else f"缺声音简报：{no_audio}"))
     if ep.data.get("provider_policy", "api") == "api":
-        plan = ep.data.get("tool_plan") or {}
-        route = (plan.get("video") or plan.get("render") or {}).get("route")
         caps = ("render", "programmatic") if route == "programmatic" else ("image-gen", "image2video", "lipsync")
         label = "程序化渲染台账" if route == "programmatic" else "生成调用台账"
         calls = [c for c in (ep.data.get("tool_calls") or []) if c.get("capability") in caps]
@@ -603,8 +1102,8 @@ def _loudness_result(export: Path) -> dict:
         return result("edit.loudness", None,
                       "当前 ffmpeg 无 loudnorm（精简版），跳过响度检查；建议用完整 ffmpeg 复核")
     i, tp = loud
-    return result("edit.loudness", -20 <= i <= -9 and tp <= -0.5,
-                  f"{i:.1f} LUFS / 峰值 {tp:.1f} dBTP（目标 -14±4，峰值≤-0.5）")
+    return result("edit.loudness", -16 <= i <= -12 and tp <= -1.0,
+                  f"{i:.1f} LUFS / 峰值 {tp:.1f} dBTP（目标 -14±2，峰值≤-1）")
 
 
 def checks_edit(ep: EP) -> list[dict]:
@@ -686,6 +1185,18 @@ def checks_publish(ep: EP) -> list[dict]:
     mocks = sorted({p.name for p in ep.dir.rglob("*") if p.is_file() and ".mock." in p.name})
     out.append(result("publish.mock-assets", not mocks,
                       "无演练占位文件" if not mocks else f"存在演练占位，替换后删除：{mocks[:5]}"))
+    files, missing_rows, bad_lic, mismatched = footage_issues(ep)
+    if files:
+        lic_ok = not missing_rows and not bad_lic and not mismatched
+        det = []
+        if missing_rows:
+            det.append(f"未登记：{missing_rows[:8]}")
+        if bad_lic:
+            det.append(f"许可/作者/来源缺失：{bad_lic[:8]}")
+        if mismatched:
+            det.append(f"hash 不符：{mismatched[:5]}")
+        out.append(result("publish.footage-license", lic_ok,
+                          "素材许可与台账齐全" if lic_ok else "；".join(det)))
     return out
 
 
@@ -822,6 +1333,7 @@ def cmd_new(args) -> None:
     if "archive" not in stages:
         stages.append("archive")
     data = {
+        "schema": 2,
         "id": args.id, "series": args.series, "title": args.title,
         "pipeline": pipe["id"], "status": stages[0], "stages": stages,
         "attest_required": pipe.get("attest", {}),
@@ -913,14 +1425,6 @@ def cmd_check(args) -> None:
     sys.exit(1 if any(r["status"] == "FAIL" for r in results) else 0)
 
 
-def interactive_terminal() -> bool:
-    """仅当输入输出都是真实终端时为真；AI/脚本管道执行一律拦截。"""
-    try:
-        return sys.stdin.isatty() and sys.stdout.isatty()
-    except Exception:
-        return False
-
-
 def cmd_attest(args) -> None:
     ep = resolve_ep(args.episode)
     by = (args.by or "ai").strip()
@@ -942,9 +1446,6 @@ def cmd_approve(args) -> None:
         sys.exit(f"[FAIL] 未知确认项 {sec}；可选：{list(APPROVAL_SECTIONS)}")
     if not (args.note or "").strip():
         sys.exit("[FAIL] --note 必填：注明用户确认依据（如：用户于对话中回复“确认”）")
-    digest = approval_digest(ep, sec)
-    if digest is None:
-        sys.exit(f"[FAIL] 未找到可确认的产物（{sec}）")
     digest = approval_digest(ep, sec)
     if digest is None:
         sys.exit(f"[FAIL] 未找到可确认的产物（{sec}）")
@@ -971,18 +1472,10 @@ def cmd_approve(args) -> None:
                 print(f"[{sid}] {head[:100]}")
         print(f"摘要 sha256:{digest[:12]}")
     print("-" * 60)
-    code = f"{random.randint(1000, 9999)}"
-    print(f"核对无误后输入确认码 {code} 表示本人确认并同意按此生产（终端执行时）；"
-          f"对话中确认可由 AI 代执行并写明 --note。", flush=True)
-    if interactive_terminal():
-        try:
-            ans = input().strip()
-        except EOFError:
-            sys.exit("[FAIL] 未收到确认输入，审批未记录")
-        if ans != code:
-            sys.exit("[FAIL] 确认码不匹配，审批未记录")
+    print("确认后按当前内容锁定摘要；之后任何改动都会让确认自动失效。", flush=True)
     ep.data.setdefault("approvals", {})[sec] = {
-        "at": today(), "by": "owner", "via": "chat" if not interactive_terminal() else "terminal",
+        "at": today(), "by": "owner",
+        "via": "terminal" if getattr(args, "terminal", False) else "chat",
         "note": args.note.strip(), "digest": digest,
     }
     ep.save()
@@ -1057,19 +1550,33 @@ def cmd_scaffold(args) -> None:
 
 
 def cmd_env(args) -> None:
-    caps = json.loads(read_text(ROOT / "studio" / "capabilities.json")).get("capabilities", {})
+    caps = load_capabilities()
+    keys = [args.capability] if args.capability else list(caps)
+    unknown = [k for k in keys if k not in caps]
+    if unknown:
+        sys.exit(f"[FAIL] 未知能力：{unknown}；可选：{sorted(caps)}")
     rows = []
-    for key, cap in caps.items():
-        probe = (cap.get("probe") or {}).get("cmd")
-        ok = None
-        if probe:
-            try:
-                argv = shlex.split(probe)
-                ok = subprocess.run(argv, capture_output=True, timeout=20).returncode == 0
-            except Exception:
-                ok = False
-        rows.append({"capability": key, "ok": ok, "description": cap.get("description", ""),
-                     "preferred": cap.get("preferred", {}), "hint": (cap.get("probe") or {}).get("hint")})
+    for key in keys:
+        cap = caps[key]
+        entries = capability_entries(key)
+        probed = [(e, probe_entry(e, cap)) for e in entries]
+        cap_state = probe_entry({"probe": cap.get("probe")}, cap) if cap.get("probe") else None
+        states = [s for _, s in probed] + ([cap_state] if cap_state is not None else [])
+        ok = True if any(s is True for s in states) else (False if any(s is False for s in states) else None)
+        available = [e for e, state in probed if state]
+        rec = (available or entries or [None])[0]
+        rows.append({
+            "capability": key, "ok": ok, "description": cap.get("description", ""),
+            "preferred": cap.get("preferred", {}),
+            "recommended": {"id": rec.get("id"), "tool": rec.get("tool"),
+                            "interface": rec.get("interface"), "local": rec.get("local"),
+                            "route": rec.get("route")} if rec else None,
+            "hint": (cap.get("probe") or {}).get("hint"),
+            "candidates": [{"id": e["id"], "tool": e.get("tool"), "route": e.get("route", "local"),
+                            "interface": e.get("interface"), "local": e.get("local"), "ok": state,
+                            "hint": (e.get("probe") or {}).get("hint")}
+                           for e, state in probed],
+        })
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
@@ -1078,11 +1585,21 @@ def cmd_env(args) -> None:
     print("-" * 64)
     for r in rows:
         state = "OK" if r["ok"] else ("MISS" if r["ok"] is False else "N/A ")
-        p = r["preferred"]
+        rec = r["recommended"] or {}
         print(f"[{state}] {r['capability']:12} {r['description']}")
-        print(f"       首选：{p.get('tool', '-')}（{p.get('interface', '-')}｜本机 {p.get('local', '-')}）")
+        print(f"       推荐：{rec.get('tool', '-')}（{rec.get('interface', '-')}｜"
+              f"本机 {rec.get('local', '-')}）")
+        cand = "｜".join(
+            f"{c['id']} {'OK' if c['ok'] else ('MISS' if c['ok'] is False else 'N/A')}"
+            for c in r["candidates"] if c["id"] != rec.get("id"))
+        if cand:
+            print(f"       候选：{cand}")
+        miss_hints = [f"{c['id']}：{c['hint']}" for c in r["candidates"]
+                      if c["ok"] is False and c["hint"]]
         if r["ok"] is False and r["hint"]:
-            print(f"       安装：{r['hint']}")
+            miss_hints.insert(0, r["hint"])
+        for h in miss_hints[:2]:
+            print(f"       安装：{h}")
     provs = json.loads(read_text(ROOT / "studio" / "providers.json")).get("providers", [])
     print("-" * 64)
     print("第三方 API 密钥（只显示配置状态，不打印值）：")
@@ -1099,6 +1616,10 @@ def load_providers() -> dict:
 
 
 def plan_candidates(cap: str) -> list[dict]:
+    if cap in LOCAL_CAPS:
+        return [{"route": e.get("route", "local"), "tool": e["id"], "name": e.get("tool"),
+                 "model": e.get("model"), "note": e.get("note")}
+                for e in capability_entries(cap)]
     cfg = load_providers()
     out = []
     mapped = CAP_TO_PROVIDER.get(cap)
@@ -1133,7 +1654,7 @@ def plan_candidates(cap: str) -> list[dict]:
 
 def cmd_plan(args) -> None:
     ep = resolve_ep(args.episode)
-    need = PLAN_CAPS.get(ep.pipeline_id, [])
+    need = plan_caps(ep)
     plan = ep.data.get("tool_plan") or {}
     changed = False
     for item in args.set or []:
@@ -1172,7 +1693,7 @@ def cmd_plan(args) -> None:
         sel = plan.get(cap)
         cur = f"{sel['route']}:{sel['tool']}" if sel else "未选"
         cands = "，".join(f"{c['route']}:{c['tool']}" for c in plan_candidates(cap))
-        print(f"  {cap:8} 当前：{cur:20} 候选：{cands}")
+        print(f"  {cap:10} 当前：{cur:20} 候选：{cands}")
     if args.confirm:
         missing = [c for c in need if not (plan.get(c) or {}).get("tool")]
         if missing:
@@ -1208,6 +1729,34 @@ def cmd_providers(args) -> None:
 
 
 def cmd_pick(args) -> None:
+    if args.capability in LOCAL_CAPS:
+        cap = load_capabilities().get(args.capability) or {}
+        entries = capability_entries(args.capability)
+        if not entries:
+            sys.exit(f"[FAIL] capabilities.json 没有 {args.capability} 候选")
+        probed = [(e, probe_entry(e, cap)) for e in entries]
+        available = [e for e, ok in probed if ok]
+        best = (available or entries)[0]
+        if args.json:
+            print(json.dumps([{"id": e["id"], "tool": e.get("tool"), "route": e.get("route", "local"),
+                               "available": ok} for e, ok in probed], ensure_ascii=False, indent=2))
+            return
+        print(f"能力：{args.capability}（本地/开源候选，按 auto_order + 探活）")
+        for i, (e, ok) in enumerate(probed, 1):
+            state = "OK" if ok else ("MISS" if ok is False else "N/A")
+            print(f"{i}. [{state}] {e['id']:14} {e.get('tool', ''):20} {e.get('interface', '')}")
+        print(f"\n推荐：{best['id']}（{best.get('tool')}）")
+        if args.episode:
+            ep = resolve_ep(args.episode)
+            ep.data.setdefault("locks", {}).setdefault("toolchain", {})[args.capability] = {
+                "provider": best["id"], "tool": best.get("tool"),
+                "model": best.get("model"),
+                "available": bool(available), "picked": today(),
+            }
+            ep.save()
+            print(f"[OK] 已写入 {ep.data.get('id')} 的 locks.toolchain.{args.capability}")
+        return
+
     cfg = load_providers()
     weights = cfg.get("policy", {}).get("weights", {})
     cands = [p for p in cfg.get("providers", [])
@@ -1265,6 +1814,418 @@ def cmd_calls(args) -> None:
     print(f"合计：{(ep.data.get('metrics') or {}).get('credits', 0)} credits")
 
 
+def cmd_fetch(args) -> None:
+    ep = resolve_ep(args.episode)
+    cap = args.capability
+    query = (args.query or "").strip()
+    if not query:
+        sys.exit("[FAIL] --query 必填：主体 + 场景 + 画面特征，如「老宅 门槛 特写」")
+    count = max(1, min(20, int(args.max or 8)))
+    provider = args.provider or default_stock_provider()
+    try:
+        cands = stock_search(provider, cap, query, count)
+    except urllib.error.URLError as e:
+        sys.exit(f"[FAIL] 检索失败（网络/密钥/配额）：{e}")
+    if not cands:
+        print(f"[SKIP] {provider} 未检索到「{query}」的结果")
+        return
+
+    print(f"检索 {provider}｜{'视频' if cap == 'stock-video' else '图片'}｜{query}｜{len(cands)} 条")
+    for i, c in enumerate(cands, 1):
+        spec = f"{c.get('width')}×{c.get('height')}"
+        dur = f" {c['duration']}s" if c.get("duration") else ""
+        print(f"[{i}] {spec}{dur}  {c['license']}  by {c['author'] or '?'}")
+        print(f"    页面：{c['page_url']}")
+        print(f"    文件：{c['download_url']}")
+    print(f"许可白名单：Pexels / Pixabay / CC0 / CC BY / CC BY-SA / Public Domain")
+
+    if not args.pick:
+        print("先给用户看清单；用户确认后执行：run fetch <ep> ... --pick 1,3")
+        return
+
+    picks = list(range(1, len(cands) + 1)) if args.pick.strip().lower() == "all" else [
+        int(x) for x in re.split(r"[,，\s]+", args.pick.strip()) if x
+    ]
+    bad_picks = [i for i in picks if not (1 <= i <= len(cands))]
+    if bad_picks:
+        sys.exit(f"[FAIL] 序号越界：{bad_picks}（共 {len(cands)} 条）")
+
+    existing = {(r.get("file") or "").replace("\\", "/").split("/")[-1] for r in read_sources(ep)}
+    downloaded = 0
+    for i in picks:
+        c = cands[i - 1]
+        if not license_ok(c["license"]):
+            sys.exit(f"[FAIL] 第 {i} 条许可不在白名单：{c['license']}（按 materials-spec 拒绝）")
+        ext = c.get("ext") or ".mp4"
+        name = f"{c['provider']}-{c['id']}{ext}"
+        dest = ep.dir / "footage" / name
+        try:
+            if dest.exists():
+                digest = _file_sha256(dest)
+                size = dest.stat().st_size
+            else:
+                digest, size = _download(c["download_url"], dest)
+        except urllib.error.URLError as e:
+            print(f"[FAIL] 第 {i} 条下载失败：{e}")
+            continue
+        if dest.name in existing:
+            print(f"[SKIP] {name} 已在 sources.csv 中")
+            continue
+        _append_source(ep, {
+            "file": f"footage/{name}", "kind": c["kind"], "provider": c["provider"],
+            "title": c.get("title"), "page_url": c.get("page_url"),
+            "download_url": c.get("download_url"), "author": c.get("author"),
+            "license": c.get("license"), "license_url": c.get("license_url"),
+            "downloaded_at": today(), "sha256": digest, "query": query,
+            "notes": f"{c.get('width')}x{c.get('height')}",
+        })
+        ep.data.setdefault("tool_calls", []).append({
+            "at": today(), "capability": cap, "provider": c["provider"],
+            "model": None, "credits": 0, "note": f"素材下载 {name}（{query}）",
+        })
+        existing.add(name)
+        downloaded += 1
+        print(f"[OK] {name}  {size // 1024} KB  sha256:{digest[:12]}")
+    if downloaded:
+        ep.save()
+    print("已写 footage/sources.csv（许可/作者/来源/hash）；素材原片不入库；分镜与剪辑引用相对路径。")
+
+
+def write_audio_rows(ep: EP, rows: list[dict]) -> None:
+    with (ep.dir / "audio.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=AUDIO_HEADER, extrasaction="ignore")
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in AUDIO_HEADER})
+
+
+def _ensure_48k(src: Path, dst: Path) -> bool:
+    ffm = find_tool("ffmpeg")
+    if ffm:
+        try:
+            r = subprocess.run([ffm, "-y", "-loglevel", "error", "-i", str(src),
+                                "-ar", "48000", "-c:a", "pcm_s16le", str(dst)],
+                               capture_output=True, text=True, timeout=180,
+                               encoding="utf-8", errors="replace")
+            if r.returncode == 0 and dst.is_file():
+                return True
+        except Exception:
+            pass
+    if src != dst:
+        shutil.copyfile(src, dst)
+    return False
+
+
+def _voicebox_audio(base: str, resp: dict, dest: Path, timeout: float = 180.0) -> Path:
+    """同步/异步响应统一取音频：audio_path 本机可读则复制，否则 GET /audio/{id}。"""
+    gid = resp.get("id") or resp.get("generation_id")
+    deadline = time.time() + timeout
+    while True:
+        ap = resp.get("audio_path")
+        if ap and Path(str(ap)).is_file():
+            shutil.copyfile(str(ap), str(dest))
+            return dest
+        status = str(resp.get("status") or "").lower()
+        if status in ("failed", "error", "cancelled"):
+            raise RuntimeError(f"Voicebox 生成失败：{resp.get('error') or status}")
+        if status in ("completed", "done", "success") or (gid and not status):
+            break
+        if not gid or time.time() >= deadline:
+            break
+        time.sleep(1)
+        try:
+            resp = _http_json(f"{base}/history/{gid}", timeout=30)
+        except Exception:
+            continue
+    if not gid:
+        raise RuntimeError("响应里没有 generation id，无法取音频")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(_http_bytes(f"{base}/audio/{gid}"))
+    return dest
+
+
+def tts_provider_entry(pid: str) -> dict | None:
+    for entry in capability_entries("tts"):
+        if entry.get("id") == pid:
+            return entry
+    return None
+
+
+def voicebox_schema_enums(base: str) -> tuple[set[str] | None, set[str] | None]:
+    """从运行中的 Voicebox 读 engine / model_size 枚举；失败返回 (None, None)。"""
+    try:
+        spec = _http_json(f"{base}/openapi.json", timeout=5)
+        props = spec["components"]["schemas"]["GenerationRequest"]["properties"]
+    except Exception:
+        return None, None
+
+    def values(field: str) -> set[str] | None:
+        prop = props.get(field) or {}
+        pat = prop.get("pattern")
+        for alt in prop.get("anyOf") or []:
+            pat = pat or alt.get("pattern")
+        if not pat:
+            return None
+        body = str(pat).strip("^$")
+        if body.startswith("(") and body.endswith(")"):
+            body = body[1:-1]
+        out = {re.sub(r"\\(.)", r"\1", x) for x in body.split("|") if x}
+        return out or None
+
+    return values("engine"), values("model_size")
+
+
+def _http_post_bytes(url: str, payload: dict, timeout: float = 300.0) -> bytes:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _tts_base(args, entry: dict, style: str) -> str | None:
+    """地址优先级：--base-url → 专用/通用环境变量 → 能力注册表 base_url → 内置默认。"""
+    if args.base_url:
+        return args.base_url.rstrip("/")
+    envs = ([VOICEBOX_ENV] if style == "voicebox" else []) + [TTS_BASE_ENV]
+    for name in envs:
+        value = os.environ.get(name)
+        if value:
+            return value.rstrip("/")
+    if entry.get("base_url"):
+        return str(entry["base_url"]).rstrip("/")
+    return VOICEBOX_DEFAULT if style == "voicebox" else None
+
+
+def _tts_health(base: str, style: str) -> bool:
+    return probe_http(f"{base}/health", 2.0) if style == "voicebox" else probe_http(f"{base}/v1/models", 3.0)
+
+
+def cmd_tts(args) -> None:
+    """按 audio.csv 逐句调用 TTS：Voicebox REST 或 OpenAI 兼容 /v1/audio/speech。"""
+    ep = resolve_ep(args.episode)
+    if ep.status != "audio":
+        sys.exit(f"[FAIL] 当前工序是 {ep.status}；run tts 只在 audio 工序使用")
+    mode = ep.data.get("audio_mode") or "voiceover"
+    if mode not in TTS_MODES:
+        sys.exit(f"[FAIL] audio_mode={mode} 不走 TTS（native-av / music / source-audio）")
+    rows = read_audio(ep)
+    if not rows:
+        sys.exit("[FAIL] audio.csv 不存在或为空：先按 guide 填台词稿")
+    locks = ep.data.setdefault("locks", {})
+    chain = locks.setdefault("toolchain", {})
+    planned = (ep.data.get("tool_plan") or {}).get("tts") or {}
+    provider = args.provider or (chain.get("tts") or {}).get("provider") or planned.get("tool")
+    style = args.api
+    if not provider:
+        provider = "openai-compatible" if style == "openai" else "voicebox"
+    entry = tts_provider_entry(provider)
+    if style == "auto":
+        style = (entry or {}).get("api_style") or ("voicebox" if provider == "voicebox" else None)
+    if style not in ("voicebox", "openai"):
+        sys.exit(f"[FAIL] {provider or 'TTS 工具'} 没有内置适配器；"
+                 f"可按 ./studio/run guide {ep.dir} 手工调用，"
+                 "或用 --api openai --base-url <OpenAI 兼容地址>")
+    base = _tts_base(args, entry or {}, style)
+    if not base:
+        sys.exit(f"[FAIL] OpenAI 兼容服务缺少地址：用 --base-url 或 {TTS_BASE_ENV}")
+    if args.dry_run:
+        print(f"[DRY] {style} {base}｜{len(rows)} 段；不会发起请求")
+        return
+    if not _tts_health(base, style):
+        if style == "voicebox":
+            sys.exit(f"[FAIL] Voicebox 不可达：{base}/health\n"
+                     "先启动 Voicebox App（或 docker compose up）；安装与 API 见 studio/spec/audio-spec.md；"
+                     f"也可用 {VOICEBOX_ENV} / {TTS_BASE_ENV} 或 --base-url 指定地址")
+        sys.exit(f"[FAIL] OpenAI 兼容服务不可达：{base}/v1/models\n"
+                 f"用 --base-url 或 {TTS_BASE_ENV} 指定地址")
+
+    engine_choices, model_choices = voicebox_schema_enums(base) if style == "voicebox" else (None, None)
+    allowed_engines = engine_choices or VOICEBOX_ENGINES
+    allowed_models = model_choices or {"0.6B", "1.7B", "1B", "3B"}
+    if style == "voicebox" and not model_choices:
+        print("[WARN] 未取到 Voicebox 枚举（/openapi.json），模型/引擎交由服务端校验")
+    if style == "openai" and (args.engine or args.seed is not None):
+        print("[WARN] OpenAI 兼容路径不使用 --engine/--seed，已忽略")
+
+    only = {x.strip() for x in re.split(r"[,，\s]+", args.only or "") if x.strip()}
+    failures, generated, skipped = [], 0, 0
+    profiles: dict[str, str] = {}
+    models: set[str] = set()
+    languages: set[str] = set()
+    engines: set[str] = set()
+    seeds: set[int] = set()
+    default_model = "0.6B" if style == "voicebox" else "tts-1"
+    for r in rows:
+        seg = (r.get("seg_id") or "").strip()
+        text = (r.get("text") or "").strip()
+        if only and seg not in only:
+            continue
+        if not text:
+            failures.append(f"{seg}：text 为空")
+            continue
+        vid = (r.get("voice_id") or "").strip()
+        card = ASSETS / "voices" / f"{vid}.md" if vid else None
+        cp = voice_card_params(card) if card and card.is_file() else None
+        tool = str((cp or {}).get("tool") or "").strip().lower()
+        expected = ({"voicebox"} if style == "voicebox"
+                    else {str(provider).lower(), "voicebox", "openai", "openai-compatible"})
+        if tool and tool not in expected:
+            failures.append(f"{seg}：声线卡工具 {tool} 与 {style} 调用不匹配")
+            continue
+        profile = args.profile or (cp or {}).get("profile_id")
+        if not profile:
+            failures.append(f"{seg}：声线卡缺 profile_id（或加 --profile）")
+            continue
+        profile = str(profile)
+        lang = str(args.language or (cp or {}).get("language") or "zh").lower()
+        model = str(args.model_size or (cp or {}).get("model") or default_model)
+        engine = None
+        instruct = None
+        seed = None
+        if style == "voicebox":
+            model = model.upper()
+            if model not in allowed_models:
+                if model_choices:
+                    failures.append(f"{seg}：model_size {model} 不支持；可用：{', '.join(sorted(allowed_models))}")
+                    continue
+            engine_raw = args.engine or (cp or {}).get("engine")
+            if engine_raw:
+                engine = VOICEBOX_ENGINE_ALIASES.get(str(engine_raw).lower(), str(engine_raw).lower())
+                if engine not in allowed_engines:
+                    if engine_choices:
+                        failures.append(f"{seg}：engine {engine} 不支持；可用：{', '.join(sorted(allowed_engines))}")
+                        continue
+            instruct = (cp or {}).get("instruct")
+            raw_seed = args.seed if args.seed is not None else (cp or {}).get("seed")
+            if raw_seed not in ("", None):
+                try:
+                    seed = int(raw_seed)
+                except (TypeError, ValueError):
+                    failures.append(f"{seg}：seed {raw_seed!r} 不是整数")
+                    continue
+        profiles[vid or seg] = profile
+        models.add(model)
+        languages.add(lang)
+        if engine:
+            engines.add(engine)
+        if seed is not None:
+            seeds.add(seed)
+
+        rel = (r.get("file") or "").strip() or f"audio/{seg}.wav"
+        dest = ep.dir / rel
+        if dest.suffix.lower() != ".wav":
+            dest = dest.with_suffix(".wav")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.is_file() and dest.stat().st_size >= 2048 and not args.force:
+            skipped += 1
+            continue
+
+        raw = ep.dir / "audio" / f".{seg}.raw"
+        try:
+            if style == "voicebox":
+                payload = {"profile_id": profile, "text": text, "language": lang, "model_size": model}
+                if engine:
+                    payload["engine"] = engine
+                if instruct:
+                    payload["instruct"] = instruct
+                if seed is not None:
+                    payload["seed"] = seed
+                resp = _http_json(f"{base}/generate", payload, timeout=300)
+                _voicebox_audio(base, resp, raw)
+            else:
+                payload = {"model": model, "voice": profile, "input": text, "response_format": "wav"}
+                raw.write_bytes(_http_post_bytes(f"{base}/v1/audio/speech", payload))
+            if not _ensure_48k(raw, dest):
+                print(f"[WARN] {seg}：未转成 48kHz（ffmpeg 不可用或失败），剪辑时统一重采样")
+            raw.unlink(missing_ok=True)
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", "replace")[:300]
+            except Exception:
+                pass
+            failures.append(f"{seg}：HTTP {e.code} {detail}")
+            continue
+        except Exception as e:
+            failures.append(f"{seg}：{e}")
+            continue
+        actual = probe_audio(dest)
+        r["file"] = str(dest.relative_to(ep.dir)).replace("\\", "/")
+        if actual:
+            r["dur_s"] = f"{actual:.2f}".rstrip("0").rstrip(".")
+        ep.data.setdefault("tool_calls", []).append({
+            "at": today(), "capability": "tts", "provider": provider,
+            "model": model, "credits": 0,
+            "note": f"{seg} {len(text)}字 profile={profile} api={style}",
+        })
+        generated += 1
+        print(f"[OK] {seg} -> {r['file']}" + (f"（{actual:.2f}s）" if actual else ""))
+
+    if generated:
+        write_audio_rows(ep, rows)
+        primary = sorted(models)[0] if models else default_model
+        record = {"tool": provider, "api": style, "model": primary, "sample_rate": 48000,
+                  "engines": sorted(engines), "languages": sorted(languages),
+                  "seeds": sorted(seeds), "profiles": profiles}
+        locks["tts"] = record
+        chain["tts"] = {"provider": provider, **record,
+                        "tool": (entry or {}).get("tool") or provider, "picked": today()}
+        ep.save()
+    print(f"完成：生成 {generated}｜跳过已存在 {skipped}｜失败 {len(failures)}")
+    for f in failures:
+        print(f"[FAIL] {f}")
+    if failures:
+        sys.exit(1)
+
+
+def cmd_migrate(args) -> None:
+    """把旧集 episode.json 补齐到当前 schema；不覆盖已有字段。"""
+    ep = resolve_ep(args.episode)
+    d = ep.data
+    changed: list[str] = []
+
+    def fill(key: str, value) -> None:
+        if key not in d:
+            d[key] = value
+            changed.append(key)
+
+    pipe_file = PIPELINES / f"{ep.pipeline_id}.json"
+    pipe = json.loads(read_text(pipe_file)) if pipe_file.exists() else {}
+    fill("schema", 2)
+    fill("audio_mode", (pipe.get("audio_modes") or {}).get("default") or "voiceover")
+    fill("required_assets", pipe.get("required_assets") or [])
+    fill("attest_required", pipe.get("attest") or {})
+    fill("extra_checks", pipe.get("extra_checks") or {})
+    fill("provider_policy", "api")
+    fill("budget", {"credits": None})
+    fill("tool_calls", [])
+    fill("tool_plan", {})
+    fill("approvals", {})
+    fill("output", {"width": 1080, "height": 1920, "fps": 30})
+    locks = d.setdefault("locks", {})
+    for key, value in {"image_model": None, "video_model": None, "tts": None, "lipsync": None,
+                       "editor": None, "seed": None, "asset_versions": {}, "toolchain": {}}.items():
+        if key not in locks:
+            locks[key] = value
+            changed.append(f"locks.{key}")
+    metrics = d.setdefault("metrics", {})
+    for key in ("takes_total", "credits", "minutes", "review_rejections"):
+        if key not in metrics:
+            metrics[key] = 0
+            changed.append(f"metrics.{key}")
+    pub = d.setdefault("publish", {})
+    for key, value in {"title": None, "topics": [], "aigc": False, "cover": None, "music": None}.items():
+        if key not in pub:
+            pub[key] = value
+            changed.append(f"publish.{key}")
+    if args.dry_run:
+        print(f"[DRY] {ep.data.get('id')} 需补齐：{changed or '无需变更'}")
+        return
+    if changed:
+        ep.save()
+    print(f"[OK] {ep.data.get('id')} 补齐 {len(changed)} 项：{changed or '无需变更'}")
+
+
 def cmd_mock(args) -> None:
     ep = resolve_ep(args.episode)
     stage = ep.status
@@ -1278,9 +2239,12 @@ def cmd_mock(args) -> None:
 
     if stage == "audio":
         for r in read_audio(ep) or []:
-            f = (r.get("file") or "").strip()
-            if f:
-                make(ep.dir / f)
+            rel = (r.get("file") or "").strip()
+            base = Path(rel) if rel else Path("audio") / f"{r.get('seg_id') or 'seg'}.wav"
+            p = ep.dir / base.with_name(base.stem + ".mock.wav")
+            if not p.exists():
+                _write_silent_wav(p)
+                made.append(str(p.relative_to(ep.dir)))
     elif stage == "shots":
         for sid in expected_shots(ep):
             make(ep.dir / "shots" / sid / "takes" / "take-01.mock.mp4")
@@ -1300,6 +2264,8 @@ def cmd_mock(args) -> None:
     for m in made:
         print(f"  - {m}")
     print("提示：带 .mock. 的文件会触发 publish.mock-assets 拦截；替换真实素材并删除占位后可发布。")
+    if stage == "audio":
+        print("audio.csv 未改：audio.files 会把这些行的 .mock.wav 视为演练占位并跳过；真实合成后删除占位。")
 
 
 def cmd_guide(args) -> None:
@@ -1355,6 +2321,8 @@ def _agents_block() -> str:
 - 进度唯一事实源：`series/**/episodes/*/episode.json`，禁止手改 `status`。
 - 每道工序先 `./studio/run next <ep>` 看要点与下一步命令，再 `./studio/run guide <ep>` 看步骤。
 - 红线：先声音后画面；生成类走第三方 API 并用 `spend` 记账；发布勾 AIGC；真人声音需书面授权。
+- 配音：`plan` 锁 `tts`，`run tts` 逐句合成并记账；声线档案写声线卡机器参数块，同集不换。
+- 动效红线：分镜必须写 `motion`/`fx`/`transition`，程序化渲染的每镜 prompt 必须有"## 动效设计"；节奏与转场按 `studio/spec/motion-spec.md`。
 - 人机分工（硬性）：brief / script / shots 三处方案必须先让用户确认（对话中回复"确认"或选定方案即可），再由 AI 执行 `./studio/run approve <ep> <section> --note "用户于对话中确认"` 落盘；用户未确认前不得执行 approve、不得以 owner 名义签核。请求确认前原样呈现方案，风格/场景/声音等选择给 2–3 个选项让用户定。
 {STUDIO_MARKER_END}
 """
@@ -1621,7 +2589,7 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--series", required=True)
     n.add_argument("--id", required=True)
     n.add_argument("--title", required=True)
-    n.add_argument("--pipeline", default="portrait", help="portrait/drama/talking/montage/mv/localize")
+    n.add_argument("--pipeline", default="portrait", help="portrait/drama/talking/graphic/montage/mv/localize")
     n.add_argument("--audio-mode", default=None, help="voiceover/native-av/tts-lipsync/music/source-audio")
     n.add_argument("--duration", type=int, default=0, help="目标时长（秒），缺省用管线默认值")
     n.add_argument("--size", default=None, help="分辨率，如 1080x1920（默认竖屏）")
@@ -1640,13 +2608,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     e = sub.add_parser("env", help="检测本机可用的制作能力（AI 调用前先跑）")
     e.add_argument("--json", action="store_true")
+    e.add_argument("--capability", default=None, help="只检测指定能力，如 tts")
     e.set_defaults(func=cmd_env)
 
     pr = sub.add_parser("providers", help="列出第三方供应商与加权评分")
     pr.add_argument("--json", action="store_true")
     pr.set_defaults(func=cmd_providers)
 
-    pk = sub.add_parser("pick", help="按能力加权选择供应商，可写入集")
+    pk = sub.add_parser("pick", help="按能力选择工具：画面走 providers 评分，tts/music-gen 走 capabilities 探活")
     pk.add_argument("episode", nargs="?")
     pk.add_argument("--capability", required=True)
     pk.add_argument("--json", action="store_true")
@@ -1675,9 +2644,44 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--json", action="store_true")
     cl.set_defaults(func=cmd_calls)
 
+    fe = sub.add_parser("fetch", help="检索免费素材库（Pexels/Pixabay/Openverse），选定后下载并写 sources.csv")
+    fe.add_argument("episode")
+    fe.add_argument("--capability", choices=["stock-video", "stock-image"], default="stock-video")
+    fe.add_argument("--query", required=True, help="主体 + 场景 + 画面特征，如「老宅 门槛 特写」")
+    fe.add_argument("--max", type=int, default=8, help="返回候选数（1–20，默认 8）")
+    fe.add_argument("--provider", choices=["pexels", "pixabay", "openverse"], default=None,
+                    help="默认取已配置密钥的供应商；Openverse 无密钥仅图片")
+    fe.add_argument("--pick", default=None, help="下载候选序号（如 1,3 或 all）；用户确认后再执行")
+    fe.set_defaults(func=cmd_fetch)
+
     mk = sub.add_parser("mock", help="为当前工序补演练占位（无 API 验证流程）")
     mk.add_argument("episode")
     mk.set_defaults(func=cmd_mock)
+
+    tt = sub.add_parser("tts", help="按 audio.csv 逐句调用 TTS（内置 Voicebox REST 适配器）")
+    tt.add_argument("episode")
+    tt.add_argument("--provider", default=None, help="如 voicebox / openai-compatible；缺省读 locks/plan/自动探活")
+    tt.add_argument("--api", choices=["auto", "voicebox", "openai"], default="auto",
+                    help="调用协议；auto 按能力注册表 api_style")
+    tt.add_argument("--base-url", default=None,
+                    help=f"服务地址（默认 ${VOICEBOX_ENV} / ${TTS_BASE_ENV} 或能力注册表 base_url）")
+    tt.add_argument("--profile", default=None, help="覆盖声线卡的 profile_id（OpenAI 兼容路径即 voice 名）")
+    tt.add_argument("--engine", default=None,
+                    help="Voicebox 引擎：qwen / qwen_custom_voice / qwen_voice_design / luxtts / "
+                         "chatterbox / chatterbox_turbo / tada / kokoro / omnivoice")
+    tt.add_argument("--model-size", default=None,
+                    help="Voicebox 模型（0.6B/1.7B/1B/3B）或 OpenAI 兼容服务的 model id")
+    tt.add_argument("--language", default=None, help="如 zh/en/ja/ko；缺省读声线卡")
+    tt.add_argument("--seed", type=int, default=None)
+    tt.add_argument("--only", default=None, help="只生成指定段，如 A01,A03")
+    tt.add_argument("--force", action="store_true", help="覆盖已存在的音频")
+    tt.add_argument("--dry-run", action="store_true")
+    tt.set_defaults(func=cmd_tts)
+
+    mg = sub.add_parser("migrate", help="把旧集 episode.json 补齐到当前 schema（不覆盖已有字段）")
+    mg.add_argument("episode")
+    mg.add_argument("--dry-run", action="store_true")
+    mg.set_defaults(func=cmd_migrate)
 
     g = sub.add_parser("guide", help="查看当前工序的创作引导")
     g.add_argument("episode", nargs="?")
@@ -1725,6 +2729,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("episode")
     ap.add_argument("section", choices=list(APPROVAL_SECTIONS))
     ap.add_argument("--note", required=True, help="用户确认依据，如：用户于对话中回复“确认”")
+    ap.add_argument("--terminal", action="store_true", help="本人在终端确认时标记（默认按对话确认记录）")
     ap.set_defaults(func=cmd_approve)
 
     ad = sub.add_parser("advance", help="通过门禁后推进工序")

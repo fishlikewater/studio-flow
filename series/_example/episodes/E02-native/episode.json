@@ -97,7 +97,10 @@
         "score": 8.2,
         "picked": "2026-12-10"
       }
-    }
+    },
+    "tts": null,
+    "lipsync": null,
+    "editor": null
   },
   "attestations": {
     "brief.attest-hook": {
@@ -190,5 +193,17 @@
       "credits": 0,
       "note": "演练占位：edit"
     }
-  ]
+  ],
+  "schema": 2,
+  "provider_policy": "api",
+  "budget": {
+    "credits": null
+  },
+  "tool_plan": {},
+  "approvals": {},
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  }
 }

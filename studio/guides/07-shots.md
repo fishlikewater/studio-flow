@@ -35,6 +35,21 @@
 
 产物仍放 `shots/Sxx/takes/`；台账记 `spend --capability render --provider remotion --credits 0`，`shots.calls` 会按渲染台账校验。整片统一渲染（如 Remotion 工程）时，在每镜 prompt.md 的"模型"节写明渲染工程路径（例：`render/tongqian/src/Final.tsx`），保证可复现。
 
+### 程序化动效（必做）
+
+每镜 `prompt.md` 必须有 `## 动效设计`，按 [motion-spec](../spec/motion-spec.md) 写清：
+
+- 运镜（推/拉/摇/移/俯仰/手持/固定 + 幅度）
+- 分层视差（前景/中景/背景各漂多少）
+- 元素动效（描线生长/入场/强调/循环微动）
+- 动效字幕（逐词弹出/关键词强调/数字滚动）
+- 转场（与上一镜怎么接）
+- 节奏（本镜运动节点）
+
+`shots.motion` 会检查每镜覆盖 ≥3 项，且全片运动语言 ≥3 类。避免"一句一镜、线稿画完就停"的静态感：至少同时有氛围层（纸纹/颗粒）与机位或主体层在动。
+
+可复用组件在 `studio/render-kit/`：`MotionCamera`（推拉摇移）、`Parallax`（分层视差）、`KineticCaption`（逐词字幕）、`SceneTransition`（划屏/墨滴/水波/遮罩/翻页/冲刷）、`Ambient`（纸纹+粒子）。把它拷进 `render/<ep>/src/` 组合使用，动效参数写死在源码里，不用随机值。
+
 ## 合格示例（prompt）
 
 ```

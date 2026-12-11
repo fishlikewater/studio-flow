@@ -1,2 +1,26 @@
 #!/usr/bin/env sh
-exec python "$(dirname "$0")/tools/sf.py" "$@"
+# 通用 Python 发现：STUDIO_FLOW_PYTHON → python3 → python → py -3
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SF="$ROOT/tools/sf.py"
+CHECK='import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)'
+
+if [ -n "${STUDIO_FLOW_PYTHON:-}" ]; then
+  if "$STUDIO_FLOW_PYTHON" -c "$CHECK" >/dev/null 2>&1; then
+    exec "$STUDIO_FLOW_PYTHON" "$SF" "$@"
+  fi
+  echo "STUDIO_FLOW_PYTHON 不可用或不是 Python 3.10+：$STUDIO_FLOW_PYTHON" >&2
+  exit 1
+fi
+
+for py in python3 python; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "$CHECK" >/dev/null 2>&1; then
+    exec "$py" "$SF" "$@"
+  fi
+done
+
+if command -v py >/dev/null 2>&1 && py -3 -c "$CHECK" >/dev/null 2>&1; then
+  exec py -3 "$SF" "$@"
+fi
+
+echo "未找到 Python 3.10+；可用 STUDIO_FLOW_PYTHON 指定解释器。" >&2
+exit 1

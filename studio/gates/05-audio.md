@@ -2,7 +2,7 @@
 
 **目标**：全部台词/旁白定稿——先声音后画面。
 **交付物**：`audio.csv` + `audio/` 音频文件（`native-av` 模式下音频随画面生成）
-**适用管线**：portrait、drama、talking、montage、localize
+**适用管线**：portrait、drama、talking、graphic、montage、localize
 
 ## 自动检查（`run check`）
 
@@ -10,12 +10,14 @@
 |---|---|---|
 | `audio.csv-exists` | `audio.csv` 存在 | |
 | `audio.header` | 含 `seg_id,shot_id,speaker,voice_id,text,file,dur_s` | |
-| `audio.files` | 每行 `file` 存在 | **native-av 时跳过**（无独立音频） |
+| `audio.files` | 每行 `file` 存在且 ≥2KB | **native-av 时跳过**；同名的 `.mock.wav` 视为演练占位并 SKIP |
 | `audio.native-av` | 提示：须在 edit 验收音轨与口型 | 仅 native-av |
+| `audio.durations` | 实测时长与 `dur_s` 一致（±20%，ffprobe 缺失则 SKIP） | |
 | `audio.coverage` | 剧本每个 `[Sxx]` 段有对应行 | 与模式无关 |
 | `audio.voice-cards` | 每个 `voice_id` 有声线卡 | 与模式无关 |
+| `audio.voice-lock` | 声线卡有机器参数块时：`tool`/`language` 齐全；`voicebox` 必须有 `profile_id`；同集工具唯一且与 `locks.toolchain.tts` 一致；授权行非空 | 旧卡无 JSON 块则 SKIP |
 
-> `native-av` 模式：`audio.csv` 仍要填 `text`（台词稿），`file` 可空；音色由声线卡指定。
+> `native-av` 模式：`audio.csv` 仍要填 `text`（台词稿）与 `dur_s`，`file` 可空；音色由声线卡指定。
 
 ## 人工签核
 
@@ -26,20 +28,29 @@
 ## 退出标准
 
 - 每句台词在清单中，且与剧本文本一致。
-- 声线卡参数锁定，全集不换。
-- 专有名词、数字读法核对。
+- 声线卡参数锁定，全集不换；工具与档案写入 `locks.tts` / `locks.toolchain.tts`。
+- 专有名词、数字读法核对；单段时长与分镜接近（±20%）。
 
 ## 常见失败
 
 - 先出画面再配音 → 口型与情绪脱节。
 - `native-av` 换了音色却没更新声线卡 → 跨镜音色漂。
 - 长文本整段合成导致吞字。
+- 多个 `voice_id` 混用不同 TTS 工具 → `audio.voice-lock` 拦。
 
-## AI 可调用工具（先跑 `./studio/run env`）
+## AI 可调用工具（先跑 `./studio/run env --capability tts`）
 
-| 能力 | 工具 | 接口 | 产物 |
+| 能力 | 工具（按 auto_order 自动选可用者） | 接口 | 产物 |
 |---|---|---|---|
-| `tts` | CosyVoice2（6GB 可跑）/ GPT-SoVITS / edge-tts | python/cli | `audio/*.wav` |
+| `tts` | **Voicebox**（并列首选，REST）/ CosyVoice2 / GPT-SoVITS / edge-tts（无克隆）/ OpenAI 兼容服务 | http / python / cli | `audio/*.wav`（48kHz） |
 | `qc` | ffmpeg loudnorm | cli | 响度数值 |
 
-音色、语速、情感参数写入声线卡与 `locks.tts`；调用后写 `locks.toolchain`。
+```bash
+./studio/run plan <ep> --set tts=local:voicebox --confirm   # 计划阶段锁工具
+./studio/run pick <ep> --capability tts                     # 探活并按 auto_order 推荐
+./studio/run tts <ep> [--engine qwen] [--only A01,A03]      # Voicebox 逐句合成并回填 dur_s
+./studio/run tts <ep> --api openai --base-url <url>         # OpenAI 兼容 /v1/audio/speech
+./studio/run mock <ep>                                      # 无服务时演练：生成 .mock.wav 占位
+```
+
+音色、语速、情感与 `profile_id` 写入声线卡；调用后写 `locks.tts` 与 `locks.toolchain.tts`。Voicebox 权重许可与 OmniVoice 非商用限制见 [audio-spec](../spec/audio-spec.md)。

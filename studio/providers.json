@@ -59,6 +59,50 @@
       "notes": "高频低成本备选，一致性略弱"
     },
     {
+      "id": "pexels",
+      "name": "Pexels（免费素材库）",
+      "capabilities": ["stock-video", "stock-image"],
+      "models": {"stock-video": "Pexels Videos", "stock-image": "Pexels Photos"},
+      "api": {"style": "http", "base_url": "https://api.pexels.com", "auth_env": "PEXELS_API_KEY", "docs": "https://www.pexels.com/api/documentation/"},
+      "scores": {"fit": 9, "quality": 8, "cost": 10, "speed": 8, "chinese": 7, "consistency": 6},
+      "pricing": "免费（API 有速率限制）",
+      "limits": "英文检索词更准；竖屏素材少于横屏",
+      "notes": "Pexels License：免费商用、无需署名；禁止转售原片。下载后留 sources.csv"
+    },
+    {
+      "id": "pixabay",
+      "name": "Pixabay（免费素材库）",
+      "capabilities": ["stock-video", "stock-image"],
+      "models": {"stock-video": "Pixabay Videos", "stock-image": "Pixabay Photos"},
+      "api": {"style": "http", "base_url": "https://pixabay.com/api", "auth_env": "PIXABAY_API_KEY", "docs": "https://pixabay.com/api/docs/"},
+      "scores": {"fit": 8, "quality": 7, "cost": 10, "speed": 7, "chinese": 6, "consistency": 6},
+      "pricing": "免费（API 有速率限制）",
+      "limits": "视频命中率一般，适合补充空镜",
+      "notes": "Pixabay License：免费商用、建议署名；禁止转售原片"
+    },
+    {
+      "id": "openverse",
+      "name": "Openverse（CC 素材检索）",
+      "capabilities": ["stock-image"],
+      "models": {"stock-image": "Openverse Images"},
+      "api": {"style": "http", "base_url": "https://api.openverse.org", "auth_env": null, "docs": "https://api.openverse.org/v1/"},
+      "scores": {"fit": 6, "quality": 6, "cost": 10, "speed": 6, "chinese": 5, "consistency": 5},
+      "pricing": "免费，无密钥",
+      "limits": "只有图片；CC 许可需按版本署名",
+      "notes": "适合 CC0/CC BY 图片；署名要求写入 sources.csv"
+    },
+    {
+      "id": "openmontage",
+      "name": "OpenMontage（检索/剪辑辅助）",
+      "capabilities": ["stock-video", "stock-image"],
+      "models": {"stock-video": "OpenMontage", "stock-image": "OpenMontage"},
+      "api": {"style": "cli/http", "base_url": null, "auth_env": null, "docs": "以本地安装版本为准"},
+      "scores": {"fit": 7, "quality": 7, "cost": 9, "speed": 6, "chinese": 6, "consistency": 5},
+      "pricing": "取决于其接入的素材源",
+      "limits": "接口未标准化；流程不依赖它",
+      "notes": "可用它检索/下载后放入 footage/，再补 sources.csv；run fetch 直连 Pexels/Pixabay/Openverse"
+    },
+    {
       "id": "mock",
       "name": "演练占位（不产出真实素材）",
       "test_only": true,
