@@ -100,6 +100,7 @@
 - 调用任何工具前先 `./studio/run env`，确认能力与 API 密钥状态；MISS 的先报告安装/配置方式，不假装成功。
 - **计划阶段先定工具计划**：`run plan <ep>` 推荐并 `--confirm`；确认后整条流程按计划执行，改计划必须重新确认。
 - **配音（tts）同样先计划后调用**：`plan --set tts=local:...` 锁定工具，`run tts` 按 `audio.csv` 逐句合成并记账；声线档案（profile/seed/language）写进声线卡机器参数块，同集不换。
+- **克隆样本先清洗**：用 `run voice`（`--separate` 去 BGM、`--clean` 降噪、`--transcribe` 取逐字稿）；样本 5–15s、无 BGM、噪声底 ≤ -42 dB，避免把背景声克隆成杂音。
 - **生成类（出图/出视频/口型）默认走第三方 API**：用 `pick` 锁定供应商、`spend` 记账，同一集不中途更换。
 - 不用第三方时按计划走本地开源或程序化（Remotion/HyperFrames/Three.js/FFmpeg）。
 - 非生成类（配音/字幕/剪辑/插帧）优先本地开源工具（见 `studio/capabilities.json`）。

@@ -37,7 +37,7 @@
 - `tts` 与 `music-gen` 是**本地能力**，候选来自 `capabilities.json` 的 `auto_order`（Voicebox → CosyVoice2 → GPT-SoVITS → edge-tts；ACE-Step → MusicGen），选择时按探活结果推荐。
 - 任意 OpenAI 兼容 TTS 作为通用兜底：`plan --set tts=api:openai-compatible`，再 `run tts --api openai --base-url <地址> --profile <voice>`；地址也可用 `STUDIO_FLOW_TTS_BASE_URL`。
 - `audio_mode` 为 `native-av` / `source-audio` / `music` 时，不要求 `tts`（声音随画面、原素材或生成音乐）。
-- 升级提示：1.3 起 `voiceover` / `tts-lipsync` 管线要求确认 `tts`；存量集若仍在 `brief` 阶段，需补选后重新 `--confirm`。
+- 升级提示：当前版本起 `voiceover` / `tts-lipsync` 管线要求确认 `tts`；存量集若仍在 `brief` 阶段，需补选后重新 `--confirm`。
 
 ## 确认与变更
 

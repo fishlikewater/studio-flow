@@ -13,7 +13,7 @@
 2. **服化文字化**：颜色、材质、纹样写清楚（如"月白缎面立领衫，肩部绒花刺绣"），这是防漂的关键。
 3. **场景空镜**：先出不带人物的基准图；换机位用扩图，不重新生成。
 4. **道具特写**：手部戏多的道具必须建卡，写材质与磨损细节。
-5. **声线试音**：克隆或选音色，参数（语速/情感）定死；在卡末补机器参数块（tool/profile_id/language/seed）。
+5. **声线试音**：用 `./studio/run voice <ep> --id voice-narrator --sample ref.wav --authorization "本人" --transcribe --separate --clean` 一步完成样本清洗、建 Voicebox 档案、上传样本与写卡；噪声底 > -42 dB 会被拦，先加 `--separate`（demucs）或 `--clean`。已有卡要重做加 `--force`。
 6. **锁定参数**：模型、seed 写进 `episode.json.locks`。
 
 ## 外部素材（montage 主素材 / 其他管线 b-roll）
@@ -41,6 +41,8 @@
 - 每次重新描述外貌，不建卡 → 人脸越拍越歪。
 - 场景图带人物当基准 → 换机位时人物重复出现。
 - 声线不建卡，临时换音色 → 音色分段。
+- 样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 会拦，用 `run voice --separate/--clean` 重做。
+- 样本短于 3s 或长于 30s → 音色不稳定；推荐 5–15s 干净人声。
 
 ## 检查手段
 

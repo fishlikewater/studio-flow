@@ -87,6 +87,25 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 - 安全：0.7 起收紧跨站与 DNS rebinding；走反向代理、局域网或 Docker 端口映射前先读官方 changelog。
 - 质量：中文用 Qwen3-TTS，先实测专名/数字/断句；不达标换 CosyVoice2 或换更大模型（6GB 显存优先 0.6B）。
 
+### 1.4 参考样本与 `run voice`
+
+样本质量决定克隆上限：BGM、环境声、削波都会原样进入克隆结果，表现为"杂音"。
+
+```bash
+./studio/run voice <ep> --id voice-narrator --sample ref.wav \
+  --authorization "本人" --transcribe --separate --clean
+# 已有卡重做：加 --force；手写逐字稿：--reference-text "..."（或 @file.txt）
+```
+
+- 工序：assets（localize 等无 assets 工序的管线在 audio）。命令会清洗样本 → 调 `/transcribe` 取参考文本 → 建 `/profiles` → 上传 `/profiles/{id}/samples` → 写 `assets/voices/<id>.md`。
+- 清洗：`--separate` 用 demucs 分离人声（去 BGM，需 `pip install demucs`）；`--clean` 做高通 + afftdn + 响度标准化；`--rnnoise-model <x.rnnn>` 叠加 RNNoise。
+- 样本规范：5–15s（硬限 3–30s）、单声道 48kHz、无 BGM/环境声、无削波；`sample_noise_floor_db` > -42 dB 判定背景声过大，`audio.voice-sample` 会拦。
+- 参考文本必须与样本逐字一致；`--transcribe` 默认 `small`，专名多时换 `medium/large` 或手写。
+- 声线卡 JSON 记录 `sample / sample_dur_s / sample_noise_floor_db / reference_text / authorized`；旧卡没有这些字段时门禁 SKIP。
+- 样本存 `assets/voices/samples/<id>.wav`（10s 约 1MB），属于参考资产；涉隐私可只留本机，团队协作时自行分发并在卡内更新路径。
+- Voicebox 0.7.x 的 `/generate` 是异步：`status` 走 `/generate/{id}/status`（SSE），音频走 `/audio/{id}`；适配器不再依赖 `/history`。
+- `run tts` 会为每段记录文本 sha256；改词后重跑自动重生成，`audio.text-hash` 校验文本与音频一致。
+
 ## 二、铁律：先声音后画面
 
 台词音频定稿（含语气、停顿）之后，才生成带口型的画面。顺序反了会出现"嘴对上了但表情和情绪脱节"。

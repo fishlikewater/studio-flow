@@ -156,7 +156,8 @@ studio-flow/
 | `providers [--json]` | 第三方供应商与加权评分 |
 | `pick [<ep>] --capability` | 选择供应商（画面走 providers；tts/music-gen 走 capabilities 并探活） |
 | `plan <ep> [--auto\|--set\|--confirm]` | 计划阶段：确认本集工具计划（含 tts） |
-| `tts <ep> [--provider] [--api auto\|voicebox\|openai] [--base-url] [--profile] [--engine qwen] [--only A01,A03] [--force] [--dry-run]` | 按 audio.csv 逐句合成（Voicebox REST 或 OpenAI 兼容）、转 48kHz、回填 dur_s、记账 |
+| `tts <ep> [--provider] [--api auto\|voicebox\|openai] [--base-url] [--profile] [--engine qwen] [--only A01,A03] [--force] [--dry-run]` | 按 audio.csv 逐句合成（Voicebox REST 或 OpenAI 兼容）、转 48kHz、回填 dur_s、记账；文本改动会自动重生成 |
+| `voice <ep> --id --sample --authorization [--transcribe\|--reference-text] [--separate] [--clean] [--rnnoise-model]` | assets 工序（localize 在 audio）：清洗样本 → 建 Voicebox 克隆档案 → 上传样本 → 写声线卡（含样本体检） |
 | `migrate <ep> [--dry-run]` | 把旧集 episode.json 补齐到当前 schema（不覆盖已有字段） |
 | `spend <ep> --capability --provider --credits` | 记账，超预算阻断 |
 | `fetch <ep> --capability stock-video\|stock-image --query "..." [--max 8] [--pick 1,3]` | 检索免费素材库；用户确认后下载并写 `footage/sources.csv` |
@@ -210,6 +211,8 @@ studio-flow install --target "E:/..." --host all   # 等价完整写法
 
 - Python 3.10+（仅标准库）
 - `ffprobe` 可选：装了才检查导出成片与音轨时长，没装自动 SKIP
+- `ffmpeg` 可选：样本清洗、48kHz 转码与响度检查
+- `demucs` 可选：`run voice --separate` 分离人声去 BGM（`python -m pip install --user demucs`）
 
 ## 约定
 

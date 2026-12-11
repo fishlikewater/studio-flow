@@ -23,12 +23,18 @@
 ## 操作步骤
 
 1. **定声线参数**：音色、语速（0.9–1.0）、情感写进声线卡，全集不变；`seed` 固定防跨句漂移。
-2. **建 Voicebox 档案**（用 Voicebox 时）：在 App 里用 5–10 秒干净人声建 profile，把 `profile_id` 填回声线卡 JSON 块。
-3. **逐句合成**：`./studio/run tts <ep>`，按 `[Sxx]` 逐段生成 `audio/*.wav`（统一 48kHz），自动回填 `dur_s` 并记账。
+2. **建 Voicebox 档案**（用 Voicebox 时）：在 assets 工序跑
+   ```bash
+   ./studio/run voice <ep> --id voice-narrator --sample ref.wav \
+     --authorization "本人" --transcribe --separate --clean
+   ```
+   自动清洗样本、建 profile、上传样本并写声线卡；样本带 BGM 时优先 `--separate`（demucs），噪声底 > -42 dB 会 FAIL。
+3. **逐句合成**：`./studio/run tts <ep>`，按 `[Sxx]` 逐段生成 `audio/*.wav`（统一 48kHz），自动回填 `dur_s`、记录文本 hash 并记账。
+   - 改了某句文本后直接重跑即可：hash 不匹配会自动重生成（输出 `[REGEN]`），无需 `--force`。
    - 只补某几段：`--only A01,A03`；覆盖重生成：`--force`；换地址：`--base-url` 或 `VOICEBOX_BASE_URL`；换引擎：`--engine qwen`。
    - 任意 OpenAI 兼容服务：`--api openai --provider openai-compatible --base-url <地址> --profile <voice>`（地址也可用 `STUDIO_FLOW_TTS_BASE_URL`）。
    - 服务未启动会明确 FAIL（不会假装成功）。
-4. **试听**：重点听专有名词、数字、断句；不满意改台账文本后 `--force` 重生成该段。
+4. **试听**：重点听专有名词、数字、断句；不满意改台账文本后重跑 `run tts`（会自动重生成该段）。
 5. **写清单**：`audio.csv` 填 `seg_id/shot_id/speaker/voice_id/text/file/dur_s`（`run tts` 会自动补 `file` 与 `dur_s`）。
 6. **对齐时长**：单段音频时长与分镜 `dur_s` 接近（±20%）。
 7. **无服务演练**：`./studio/run mock <ep>` 生成 `*.mock.wav`，`audio.files` 会 SKIP；发布前必须替换真实音频。
@@ -56,12 +62,14 @@ A01,S01,旁白,voice-narrator,她手里这支绒花，能让枯枝重新开花,a
 - 台账里 `shot_id` 与剧本对不上 → `audio.coverage` 拦。
 - 换声线不更新卡 → 跨集音色不一致，`audio.voice-lock` 拦。
 - 用 `edge-tts` 却指望音色克隆 → 它不支持克隆。
+- 参考样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `run voice --separate/--clean` 重做。
+- 改了台词不重跑 → `audio.text-hash` 拦；重跑 `run tts` 自动重生成。`tts` 现在按 `/generate/{id}/status` 异步取音频，不再依赖 `/history`。
 
 ## 检查手段
 
 | 自动检查 | 人工签核 | 自查 |
 |---|---|---|
-| `audio.csv-exists` `audio.header` `audio.files` `audio.durations` `audio.coverage` `audio.voice-cards` `audio.voice-lock` | `audio.attest-audio` | 每句都听了吗？ |
+| `audio.csv-exists` `audio.header` `audio.files` `audio.durations` `audio.coverage` `audio.voice-cards` `audio.voice-lock` `audio.voice-sample` `audio.text-hash` | `audio.attest-audio` | 每句都听了吗？ |
 | native-av：`audio.files` 跳过 | | 专名读法对吗？ |
 | | | 每段时长接近分镜吗？ |
 

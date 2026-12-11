@@ -64,7 +64,10 @@
 # ComfyUI：提交 workflow 并取图
 curl -X POST http://127.0.0.1:8188/prompt -d @workflow.json
 
-# Voicebox：逐句合成（推荐走 run tts，自动转 48kHz、回填 dur_s、记账）
+# Voicebox：先建克隆声线（清洗样本/转写/建 profile/写卡）
+./studio/run voice <ep> --id voice-narrator --sample ref.wav --authorization "本人" --transcribe --clean
+
+# Voicebox：逐句合成（推荐走 run tts，自动转 48kHz、回填 dur_s、记文本 hash 并记账）
 ./studio/run tts <ep>
 curl -X POST http://127.0.0.1:17493/generate \
   -H "Content-Type: application/json" \

@@ -43,6 +43,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 ./studio/run attest <episode-dir> <ID> --note "依据"          # AI 用 --by ai（默认）
 ./studio/run approve <episode-dir> brief|script|shots         # 用户确认后由 AI 执行
 ./studio/run tts <episode-dir>                                # 按 audio.csv 逐句合成（Voicebox）
+./studio/run voice <episode-dir> --id voice-x --sample ref.wav --authorization "本人"  # 建声线卡
 ./studio/run advance <episode-dir>
 ./studio/run scaffold <episode-dir>
 ./studio/run migrate <episode-dir>                            # 旧集补 schema

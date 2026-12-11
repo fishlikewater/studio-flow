@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,12 +46,26 @@ def run(args, cwd=None, env=None):
     )
 
 
+def write_wav(path, seconds=6.0, rate=48000):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\x00\x00" * int(rate * seconds))
+
+
 class VoiceboxStub:
-    """最小 Voicebox 桩：/health、/generate、/audio/{id}，用于离线端到端测试。"""
+    """最小 Voicebox 桩：异步 /generate + SSE 状态 + /audio，另含 /profiles 与 /transcribe。"""
 
     def __init__(self):
         self.payloads = []
         self.speech_payloads = []
+        self.profiles = []
+        self.samples = []
+        self.transcriptions = []
+        self.gen_polls = 0
+        self.audio_ready = False
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -58,10 +73,17 @@ class VoiceboxStub:
                 pass
 
             def _json(self, obj):
-                body = json.dumps(obj).encode("utf-8")
+                body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _sse(self, obj):
+                body = f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -70,7 +92,20 @@ class VoiceboxStub:
                     self._json({"status": "ok"})
                 elif self.path == "/v1/models":
                     self._json({"object": "list", "data": [{"id": "tts-1", "object": "model"}]})
+                elif self.path == "/openapi.json":
+                    self._json({"components": {"schemas": {"GenerationRequest": {"properties": {
+                        "engine": {"pattern": "^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|"
+                                              "chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$"},
+                        "model_size": {"pattern": "^(1\\.7B|0\\.6B|1B|3B)$"},
+                    }}}}})
+                elif self.path.startswith("/generate/") and self.path.endswith("/status"):
+                    outer.gen_polls += 1
+                    outer.audio_ready = True
+                    self._sse({"id": "g1", "status": "completed", "duration": 0.2, "error": None})
                 elif self.path.startswith("/audio/"):
+                    if not outer.audio_ready:
+                        self.send_error(404)
+                        return
                     data = outer._wav_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", "audio/wav")
@@ -81,13 +116,27 @@ class VoiceboxStub:
                     self.send_error(404)
 
             def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(n)
                 if self.path == "/generate":
-                    n = int(self.headers.get("Content-Length") or 0)
-                    outer.payloads.append(json.loads(self.rfile.read(n).decode("utf-8")))
-                    self._json({"id": "g1"})
+                    outer.payloads.append(json.loads(body.decode("utf-8")))
+                    outer.audio_ready = False
+                    outer.gen_polls = 0
+                    self._json({"id": "g1", "status": "generating", "audio_path": ""})
+                elif self.path == "/profiles":
+                    data = json.loads(body.decode("utf-8"))
+                    outer.profiles.append(data)
+                    self._json({"id": "p-new", "name": data.get("name"), "voice_type": "cloned"})
+                elif self.path.startswith("/profiles/") and self.path.endswith("/samples"):
+                    ref = outer._multipart_field(body, "reference_text")
+                    outer.samples.append({"profile_id": self.path.split("/")[2], "reference_text": ref})
+                    self._json({"id": "s1", "profile_id": self.path.split("/")[2],
+                                "audio_path": "samples/s1.wav", "reference_text": ref})
+                elif self.path == "/transcribe":
+                    outer.transcriptions.append(len(body))
+                    self._json({"text": "你好世界", "duration": 0.2})
                 elif self.path == "/v1/audio/speech":
-                    n = int(self.headers.get("Content-Length") or 0)
-                    outer.speech_payloads.append(json.loads(self.rfile.read(n).decode("utf-8")))
+                    outer.speech_payloads.append(json.loads(body.decode("utf-8")))
                     data = outer._wav_bytes()
                     self.send_response(200)
                     self.send_header("Content-Type", "audio/wav")
@@ -99,6 +148,11 @@ class VoiceboxStub:
 
         self.httpd = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @staticmethod
+    def _multipart_field(body, name):
+        m = re.search(rb'name="' + name.encode() + rb'"\r\n\r\n(.*?)\r\n--', body, re.S)
+        return m.group(1).decode("utf-8", "replace") if m else ""
 
     @staticmethod
     def _wav_bytes():
@@ -152,7 +206,8 @@ class StudioFlowTests(unittest.TestCase):
     def test_syntax_and_help(self):
         r = run(["--help"])
         self.assertEqual(r.returncode, 0, r.stderr)
-        for cmd in ("init", "install", "approve", "output", "spend", "fetch", "advance", "tts", "migrate"):
+        for cmd in ("init", "install", "approve", "output", "spend", "fetch", "advance",
+                    "tts", "voice", "migrate"):
             self.assertIn(cmd, r.stdout)
 
     def test_install_auto_detects_codex(self):
@@ -291,6 +346,8 @@ class StudioFlowTests(unittest.TestCase):
         data = json.loads(meta.read_text(encoding="utf-8"))
         self.assertEqual(data["locks"]["toolchain"]["tts"]["provider"], "voicebox")
         self.assertEqual(data["locks"]["toolchain"]["tts"]["profiles"]["voice-test"], "p-test")
+        self.assertEqual(data["locks"]["tts"]["segments"]["A01"]["profile"], "p-test")
+        self.assertGreaterEqual(stub.gen_polls, 1)
         self.assertTrue(any(c["capability"] == "tts" for c in data["tool_calls"]))
 
     def test_tts_openai_compatible_end_to_end(self):
@@ -359,6 +416,149 @@ class StudioFlowTests(unittest.TestCase):
         r = self.sf("tts", ep, "--base-url", "http://127.0.0.1:1")
         self.assertEqual(r.returncode, 1)
         self.assertIn("不可达", r.stdout + r.stderr)
+
+    def test_tts_regenerates_when_text_changes(self):
+        self.install()
+        ep = "series/测试/episodes/T5"
+        self.sf("new", "--series", "测试", "--id", "T5", "--title", "改词",
+                "--pipeline", "graphic", "--duration", "30")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "audio"
+        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        audio_csv = self.tmp / ep / "audio.csv"
+        header = "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
+        audio_csv.write_text(header + "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
+        card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
+                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "```json\n"
+                '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
+                '"model":"0.6B","language":"zh","seed":7}\n'
+                "```\n")
+        (self.tmp / "assets" / "voices" / "voice-test.md").write_text(card, encoding="utf-8")
+
+        stub = VoiceboxStub()
+        with stub as base:
+            r = self.sf("tts", ep, "--base-url", base)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            audio_csv.write_text(header + "A01,S01,旁白,voice-test,再见世界,,\n", encoding="utf-8")
+            r = self.sf("check", ep)
+            line = [l for l in r.stdout.splitlines() if "audio.text-hash" in l][0]
+            self.assertIn("FAIL", line)
+            r = self.sf("tts", ep, "--base-url", base)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("[REGEN]", r.stdout)
+            self.assertEqual(stub.payloads[-1]["text"], "再见世界")
+            r = self.sf("check", ep)
+            line = [l for l in r.stdout.splitlines() if "audio.text-hash" in l][0]
+            self.assertIn("PASS", line)
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["locks"]["tts"]["segments"]), 1)
+
+    def test_tts_adopts_legacy_audio(self):
+        self.install()
+        ep = "series/测试/episodes/T6"
+        self.sf("new", "--series", "测试", "--id", "T6", "--title", "旧音频",
+                "--pipeline", "graphic", "--duration", "30")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "audio"
+        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        (self.tmp / ep / "audio.csv").write_text(
+            "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
+            "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
+        write_wav(self.tmp / ep / "audio" / "A01.wav", seconds=1.0)
+        card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
+                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "```json\n"
+                '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
+                '"model":"0.6B","language":"zh","seed":7}\n'
+                "```\n")
+        (self.tmp / "assets" / "voices" / "voice-test.md").write_text(card, encoding="utf-8")
+        stub = VoiceboxStub()
+        with stub as base:
+            r = self.sf("tts", ep, "--base-url", base)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(stub.payloads, [])
+            self.assertIn("跳过已存在 1", r.stdout)
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        self.assertIn("text_sha", data["locks"]["tts"]["segments"]["A01"])
+        r = self.sf("check", ep)
+        line = [l for l in r.stdout.splitlines() if "audio.text-hash" in l][0]
+        self.assertIn("PASS", line)
+
+    def test_voice_creates_card_and_profile(self):
+        self.install()
+        ep = "series/测试/episodes/V1"
+        self.sf("new", "--series", "测试", "--id", "V1", "--title", "声线",
+                "--pipeline", "graphic", "--duration", "30")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "assets"
+        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        sample = self.tmp / "ref.wav"
+        write_wav(sample, seconds=6.0)
+
+        stub = VoiceboxStub()
+        with stub as base:
+            r = self.sf("voice", ep, "--id", "voice-test", "--sample", str(sample),
+                        "--authorization", "本人", "--reference-text", "你好世界",
+                        "--base-url", base)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(stub.profiles[0]["voice_type"], "cloned")
+            self.assertEqual(stub.samples[0]["reference_text"], "你好世界")
+        card = self.tmp / "assets" / "voices" / "voice-test.md"
+        text = card.read_text(encoding="utf-8")
+        self.assertIn("- 授权：本人", text)
+        m = re.search(r"```json\s*(.*?)```", text, re.S)
+        machine = json.loads(m.group(1))
+        self.assertEqual(machine["profile_id"], "p-new")
+        self.assertEqual(machine["sample"], "assets/voices/samples/voice-test.wav")
+        self.assertTrue((self.tmp / "assets" / "voices" / "samples" / "voice-test.wav").is_file())
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        self.assertTrue(any("voice-create" in c.get("note", "") for c in data["tool_calls"]))
+
+    def test_voice_requires_authorization(self):
+        self.install()
+        ep = "series/测试/episodes/V2"
+        self.sf("new", "--series", "测试", "--id", "V2", "--title", "声线",
+                "--pipeline", "graphic", "--duration", "30")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "assets"
+        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        sample = self.tmp / "ref2.wav"
+        write_wav(sample, seconds=6.0)
+        r = self.sf("voice", ep, "--id", "voice-test", "--sample", str(sample),
+                    "--authorization", "", "--reference-text", "你好世界")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("授权", r.stdout + r.stderr)
+
+    def test_audio_voice_sample_gate_flags_background(self):
+        self.install()
+        ep = "series/测试/episodes/V3"
+        self.sf("new", "--series", "测试", "--id", "V3", "--title", "样本",
+                "--pipeline", "graphic", "--duration", "30")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "audio"
+        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        (self.tmp / ep / "audio.csv").write_text(
+            "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
+            "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
+        write_wav(self.tmp / "assets" / "voices" / "samples" / "test.wav", seconds=6.0)
+        card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
+                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "```json\n"
+                '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
+                '"model":"0.6B","language":"zh","seed":7,'
+                '"sample":"assets/voices/samples/test.wav","sample_dur_s":6,'
+                '"sample_noise_floor_db":-30}\n'
+                "```\n")
+        (self.tmp / "assets" / "voices" / "voice-test.md").write_text(card, encoding="utf-8")
+        r = self.sf("check", ep)
+        line = [l for l in r.stdout.splitlines() if "audio.voice-sample" in l][0]
+        self.assertIn("FAIL", line)
 
     def test_migrate_fills_legacy_schema(self):
         self.install()

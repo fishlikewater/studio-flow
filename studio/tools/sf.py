@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -17,10 +18,12 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import wave
 from datetime import datetime
 from pathlib import Path
@@ -562,6 +565,26 @@ def _http_bytes(url: str, timeout: float = 120.0) -> bytes:
         return r.read()
 
 
+def _http_multipart(url: str, fields: dict, file_path: Path, timeout: float = 180.0) -> dict:
+    """stdlib multipart 上传（Voicebox 样本/转写接口用）。"""
+    boundary = f"----studioflow{uuid.uuid4().hex}"
+    body = bytearray()
+    for k, v in fields.items():
+        body += f"--{boundary}\r\n".encode()
+        body += f'Content-Disposition: form-data; name="{k}"\r\n\r\n'.encode("utf-8")
+        body += str(v).encode("utf-8") + b"\r\n"
+    body += f"--{boundary}\r\n".encode()
+    body += (f'Content-Disposition: form-data; name="file"; filename="{file_path.name}"\r\n'
+             "Content-Type: audio/wav\r\n\r\n").encode("utf-8")
+    body += file_path.read_bytes() + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    req = urllib.request.Request(url, data=bytes(body),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw.decode("utf-8")) if raw else {}
+
+
 def _mock_audio_path(ep: EP, file_rel: str) -> Path | None:
     if not (file_rel or "").strip():
         return None
@@ -851,6 +874,68 @@ def _audio_voice_lock(ep: EP, voice_ids: list[str]) -> dict:
                   f"声线参数锁定：{', '.join(sorted(params))}" if not problems else "；".join(problems))
 
 
+def _audio_voice_sample(voice_ids: list[str]) -> dict:
+    """参考样本体检：存在、3–30s、噪声底不高于 -42 dB（有 BGM 会克隆出杂音）。"""
+    checked, problems = [], []
+    for vid in voice_ids:
+        path = ASSETS / "voices" / f"{vid}.md"
+        cp = voice_card_params(path) if path.is_file() else None
+        if not cp or not cp.get("sample"):
+            continue
+        sample = Path(str(cp["sample"]))
+        if not sample.is_absolute():
+            sample = ROOT / sample
+        if not sample.is_file():
+            problems.append(f"{vid} 样本缺失：{cp['sample']}")
+            continue
+        dur = cp.get("sample_dur_s")
+        try:
+            dur = float(dur) if dur not in (None, "") else None
+        except (TypeError, ValueError):
+            dur = None
+        if dur is None:
+            dur = probe_audio(sample)
+        if dur is not None and not (3.0 <= dur <= 30.0):
+            problems.append(f"{vid} 样本 {dur:.1f}s（允许 3–30s，建议 5–15s）")
+        nf = cp.get("sample_noise_floor_db")
+        try:
+            nf = float(nf) if nf not in (None, "") else None
+        except (TypeError, ValueError):
+            nf = None
+        if nf is None:
+            nf = _audio_stats(sample).get("noise_floor_db")
+        if nf is not None and nf > -42.0:
+            problems.append(f"{vid} 样本背景声偏大（噪声底 {nf:.1f} dB > -42；用 run voice --separate/--clean 重做）")
+        checked.append(vid)
+    if not checked:
+        return result("audio.voice-sample", None, "声线卡未记录参考样本（旧卡 SKIP）")
+    return result("audio.voice-sample", not problems,
+                  f"样本可用：{', '.join(checked)}" if not problems else "；".join(problems))
+
+
+def _audio_text_hash(ep: EP, rows: list[dict]) -> dict:
+    """audio.csv 文本与已生成音频是否一致；防止改词后继续用旧音频。"""
+    segs = ((ep.data.get("locks") or {}).get("tts") or {}).get("segments") or {}
+    if not segs:
+        return result("audio.text-hash", None, "无文本 hash 记录（旧集）；run tts 后自动记录")
+    bad, missing = [], []
+    for r in rows:
+        seg = (r.get("seg_id") or "").strip()
+        text = (r.get("text") or "").strip()
+        if not seg or not text:
+            continue
+        prev = segs.get(seg) or {}
+        if not prev.get("text_sha"):
+            missing.append(seg)
+        elif prev["text_sha"] != _text_sha(text):
+            bad.append(seg)
+    if bad:
+        return result("audio.text-hash", False, f"台词已改动但音频未重生成：{bad}（run tts）")
+    if missing:
+        return result("audio.text-hash", None, f"部分段缺文本 hash：{missing}（run tts 后补齐）")
+    return result("audio.text-hash", True, "台词文本与音频一致（sha256）")
+
+
 def checks_audio(ep: EP) -> list[dict]:
     rows = read_audio(ep)
     if rows is None:
@@ -923,6 +1008,8 @@ def checks_audio(ep: EP) -> list[dict]:
     no_card = [v for v in voice_ids if not (ASSETS / "voices" / f"{v}.md").exists()]
     out.append(result("audio.voice-cards", not no_card, "声线卡齐全" if not no_card else f"缺声线卡：{no_card}"))
     out.append(_audio_voice_lock(ep, voice_ids))
+    out.append(_audio_voice_sample(voice_ids))
+    out.append(_audio_text_hash(ep, rows))
     return out
 
 
@@ -1065,6 +1152,12 @@ def probe(path: Path, exe: str | None = None) -> dict | None:
 def probe_audio(path: Path, exe: str | None = None) -> float | None:
     exe = exe or find_tool("ffprobe")
     if not exe:
+        if path.suffix.lower() == ".wav":
+            try:
+                with wave.open(str(path), "rb") as w:
+                    return w.getnframes() / float(w.getframerate() or 1) or None
+            except Exception:
+                return None
         return None
     cmd = [exe, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)]
     try:
@@ -1072,6 +1165,26 @@ def probe_audio(path: Path, exe: str | None = None) -> float | None:
         return float(info.get("format", {}).get("duration", 0)) or None
     except Exception:
         return None
+
+
+def _audio_stats(path: Path) -> dict:
+    """用 ffmpeg astats 取峰值/RMS/噪声底（dB）；ffmpeg 不可用时返回空字典。"""
+    exe = find_tool("ffmpeg")
+    if not exe or not path.is_file():
+        return {}
+    try:
+        r = subprocess.run([exe, "-hide_banner", "-i", str(path), "-af", "astats", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=60,
+                           encoding="utf-8", errors="replace")
+    except Exception:
+        return {}
+    out = {}
+    for key, label in (("peak_db", "Peak level dB"), ("rms_db", "RMS level dB"),
+                       ("noise_floor_db", "Noise floor dB")):
+        vals = re.findall(rf"{label}:\s*(-?\d+(?:\.\d+)?)", r.stderr)
+        if vals:
+            out[key] = float(vals[-1])
+    return out
 
 
 def find_export(ep: EP) -> Path | None:
@@ -1891,6 +2004,10 @@ def cmd_fetch(args) -> None:
     print("已写 footage/sources.csv（许可/作者/来源/hash）；素材原片不入库；分镜与剪辑引用相对路径。")
 
 
+def _text_sha(text: str) -> str:
+    return hashlib.sha256((text or "").strip().encode("utf-8")).hexdigest()
+
+
 def write_audio_rows(ep: EP, rows: list[dict]) -> None:
     with (ep.dir / "audio.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=AUDIO_HEADER, extrasaction="ignore")
@@ -1916,32 +2033,71 @@ def _ensure_48k(src: Path, dst: Path) -> bool:
     return False
 
 
-def _voicebox_audio(base: str, resp: dict, dest: Path, timeout: float = 180.0) -> Path:
-    """同步/异步响应统一取音频：audio_path 本机可读则复制，否则 GET /audio/{id}。"""
+def _voicebox_status(base: str, gid: str, timeout: float = 10.0) -> dict | None:
+    """读 /generate/{id}/status 的 SSE 首个事件；取不到返回 None。"""
+    try:
+        with urllib.request.urlopen(f"{base}/generate/{gid}/status", timeout=timeout) as r:
+            for _ in range(8):
+                line = r.readline().decode("utf-8", "replace").strip()
+                if line.startswith("data:"):
+                    return json.loads(line[5:].strip())
+    except Exception:
+        return None
+    return None
+
+
+def _voicebox_audio(base: str, resp: dict, dest: Path, timeout: float = 300.0) -> Path:
+    """异步生成取音频：轮询 /audio/{id}，失败时用 /generate/{id}/status 判错。
+
+    Voicebox 0.7.x 的 /generate 立即返回 status=generating；/history 不是稳定契约。
+    """
     gid = resp.get("id") or resp.get("generation_id")
+    status = str(resp.get("status") or "").lower()
     deadline = time.time() + timeout
+    last_status = 0.0
     while True:
         ap = resp.get("audio_path")
         if ap and Path(str(ap)).is_file():
             shutil.copyfile(str(ap), str(dest))
             return dest
-        status = str(resp.get("status") or "").lower()
         if status in ("failed", "error", "cancelled"):
             raise RuntimeError(f"Voicebox 生成失败：{resp.get('error') or status}")
-        if status in ("completed", "done", "success") or (gid and not status):
+        if status in ("completed", "done", "success"):
             break
-        if not gid or time.time() >= deadline:
-            break
-        time.sleep(1)
+        if not gid:
+            raise RuntimeError("响应里没有 generation id，无法取音频")
+        if time.time() >= deadline:
+            raise RuntimeError(f"Voicebox 生成超时（{timeout:.0f}s，status={status or 'unknown'}）")
         try:
-            resp = _http_json(f"{base}/history/{gid}", timeout=30)
+            data = _http_bytes(f"{base}/audio/{gid}", timeout=60)
+            if data:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+                return dest
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 409, 425) and e.code < 500:
+                raise
         except Exception:
-            continue
-    if not gid:
-        raise RuntimeError("响应里没有 generation id，无法取音频")
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(_http_bytes(f"{base}/audio/{gid}"))
-    return dest
+            pass
+        if time.time() - last_status >= 2:
+            state = _voicebox_status(base, gid)
+            if state:
+                status = str(state.get("status") or "").lower()
+                if status in ("failed", "error", "cancelled"):
+                    raise RuntimeError(f"Voicebox 生成失败：{state.get('error') or status}")
+            last_status = time.time()
+        time.sleep(0.5)
+    for _ in range(10):
+        try:
+            data = _http_bytes(f"{base}/audio/{gid}", timeout=60)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            return dest
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 409, 425):
+                raise
+            time.sleep(0.5)
+    raise RuntimeError("生成已完成但取不到音频（/audio/{id}）")
 
 
 def tts_provider_entry(pid: str) -> dict | None:
@@ -2049,12 +2205,19 @@ def cmd_tts(args) -> None:
 
     only = {x.strip() for x in re.split(r"[,，\s]+", args.only or "") if x.strip()}
     failures, generated, skipped = [], 0, 0
+    adopted = False
     profiles: dict[str, str] = {}
     models: set[str] = set()
     languages: set[str] = set()
     engines: set[str] = set()
     seeds: set[int] = set()
     default_model = "0.6B" if style == "voicebox" else "tts-1"
+    prev_tts = locks.get("tts") or {}
+    segments = dict(prev_tts.get("segments") or {})
+    try:
+        csv_mtime = (ep.dir / "audio.csv").stat().st_mtime
+    except OSError:
+        csv_mtime = 0.0
     for r in rows:
         seg = (r.get("seg_id") or "").strip()
         text = (r.get("text") or "").strip()
@@ -2116,9 +2279,22 @@ def cmd_tts(args) -> None:
         if dest.suffix.lower() != ".wav":
             dest = dest.with_suffix(".wav")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.is_file() and dest.stat().st_size >= 2048 and not args.force:
+        text_sha = _text_sha(text)
+        prev = segments.get(seg) or {}
+        same_text = prev.get("text_sha") == text_sha
+        # 旧集没有 hash：以 audio.csv 的 mtime 兜底，改了台词（csv 更新）就重生成
+        legacy_unchanged = (not prev.get("text_sha") and dest.is_file()
+                            and dest.stat().st_mtime >= csv_mtime)
+        if dest.is_file() and dest.stat().st_size >= 2048 and not args.force and (same_text or legacy_unchanged):
+            if legacy_unchanged:
+                entry = dict(prev) if prev else {"file": rel, "dur_s": r.get("dur_s", ""), "adopted": True}
+                entry["text_sha"] = text_sha
+                segments[seg] = entry
+                adopted = True
             skipped += 1
             continue
+        if prev.get("text_sha") and not same_text:
+            print(f"[REGEN] {seg}：台词已改动，重新生成")
 
         raw = ep.dir / "audio" / f".{seg}.raw"
         try:
@@ -2153,6 +2329,11 @@ def cmd_tts(args) -> None:
         r["file"] = str(dest.relative_to(ep.dir)).replace("\\", "/")
         if actual:
             r["dur_s"] = f"{actual:.2f}".rstrip("0").rstrip(".")
+        segments[seg] = {
+            "text_sha": text_sha, "file": r["file"], "dur_s": r.get("dur_s", ""),
+            "profile": profile, "model": model, "language": lang,
+            "seed": seed if seed is not None else "", "generated_at": today(),
+        }
         ep.data.setdefault("tool_calls", []).append({
             "at": today(), "capability": "tts", "provider": provider,
             "model": model, "credits": 0,
@@ -2166,16 +2347,217 @@ def cmd_tts(args) -> None:
         primary = sorted(models)[0] if models else default_model
         record = {"tool": provider, "api": style, "model": primary, "sample_rate": 48000,
                   "engines": sorted(engines), "languages": sorted(languages),
-                  "seeds": sorted(seeds), "profiles": profiles}
+                  "seeds": sorted(seeds), "profiles": profiles, "segments": segments}
         locks["tts"] = record
-        chain["tts"] = {"provider": provider, **record,
+        chain_record = {k: v for k, v in record.items() if k != "segments"}
+        chain["tts"] = {"provider": provider, **chain_record,
                         "tool": (entry or {}).get("tool") or provider, "picked": today()}
+        ep.save()
+    elif adopted:
+        prev_tts["segments"] = segments
+        locks["tts"] = prev_tts
         ep.save()
     print(f"完成：生成 {generated}｜跳过已存在 {skipped}｜失败 {len(failures)}")
     for f in failures:
         print(f"[FAIL] {f}")
     if failures:
         sys.exit(1)
+
+
+def _posix(p: Path) -> str:
+    return str(p).replace("\\", "/")
+
+
+def _convert_sample(src: Path, dst: Path, clean: bool, rnnoise_model: str | None) -> bool:
+    """统一为 48kHz 单声道 16-bit wav；clean 时做高通/FFT 降噪/响度标准化。"""
+    ffm = find_tool("ffmpeg")
+    if not ffm:
+        if src.suffix.lower() == ".wav" and not clean and not rnnoise_model:
+            if src != dst:
+                shutil.copyfile(src, dst)
+            return True
+        return False
+    filters = []
+    cwd = None
+    if clean:
+        filters.append("highpass=f=70")
+    if rnnoise_model:
+        rp = Path(rnnoise_model).expanduser()
+        if rp.is_file():
+            cwd = str(rp.parent)
+            filters.append(f"arnndn=m='{rp.name}':mix=0.85")
+        else:
+            filters.append(f"arnndn=m='{rnnoise_model}':mix=0.85")
+    if clean:
+        filters += ["afftdn=nf=-50", "lowpass=f=11000", "loudnorm=I=-20:TP=-2:LRA=11"]
+    cmd = [ffm, "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", "48000"]
+    if filters:
+        cmd += ["-af", ",".join(filters)]
+    cmd += ["-c:a", "pcm_s16le", str(dst)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=cwd,
+                           encoding="utf-8", errors="replace")
+        return r.returncode == 0 and dst.is_file()
+    except Exception:
+        return False
+
+
+def _prepare_sample(src: Path, separate: bool, clean: bool,
+                    rnnoise_model: str | None) -> tuple[Path, Path]:
+    """返回 (处理后的 wav, 临时目录)；调用方负责 rmtree 临时目录。"""
+    work = Path(tempfile.mkdtemp(prefix="sf-voice-"))
+    current = src
+    if separate:
+        if importlib.util.find_spec("demucs") is None:
+            shutil.rmtree(work, ignore_errors=True)
+            sys.exit("[FAIL] 未安装 demucs：python -m pip install --user demucs（或去掉 --separate）")
+        ffm = find_tool("ffmpeg")
+        if not ffm:
+            shutil.rmtree(work, ignore_errors=True)
+            sys.exit("[FAIL] --separate 需要 ffmpeg 先转 44.1kHz wav")
+        raw = work / "input.wav"
+        conv = subprocess.run([ffm, "-y", "-loglevel", "error", "-i", str(src),
+                               "-ac", "2", "-ar", "44100", str(raw)],
+                              capture_output=True, timeout=300)
+        if conv.returncode != 0 or not raw.is_file():
+            shutil.rmtree(work, ignore_errors=True)
+            sys.exit("[FAIL] 样本转 44.1kHz wav 失败（--separate 前置步骤）")
+        outdir = work / "demucs"
+        r = subprocess.run([sys.executable, "-m", "demucs", "--two-stems=vocals", "-n", "htdemucs",
+                            "-o", str(outdir), str(raw)],
+                           capture_output=True, text=True, timeout=1800,
+                           encoding="utf-8", errors="replace")
+        vocals = outdir / "htdemucs" / "input" / "vocals.wav"
+        if r.returncode != 0 or not vocals.is_file():
+            shutil.rmtree(work, ignore_errors=True)
+            sys.exit(f"[FAIL] demucs 分离失败：{(r.stderr or '')[-400:]}")
+        current = vocals
+    prepared = work / "prepared.wav"
+    if not _convert_sample(current, prepared, clean, rnnoise_model):
+        shutil.rmtree(work, ignore_errors=True)
+        sys.exit("[FAIL] 样本转码失败（需要 ffmpeg；非 wav 且 ffmpeg 缺失时无法处理）")
+    return prepared, work
+
+
+def cmd_voice(args) -> None:
+    """从参考样本创建 Voicebox 克隆声线：清洗 → 转写 → 建档案 → 传样本 → 写声线卡。"""
+    ep = resolve_ep(args.episode)
+    allowed = ep.status == "assets" or ("assets" not in ep.stages and ep.status == "audio")
+    if not allowed:
+        sys.exit(f"[FAIL] 当前工序是 {ep.status}；run voice 在 assets 工序（无 assets 的管线可在 audio）创建声线卡")
+    vid = (args.id or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", vid):
+        sys.exit("[FAIL] --id 只允许字母/数字/下划线/连字符，如 voice-narrator")
+    auth = (args.authorization or "").strip()
+    if not auth:
+        sys.exit("[FAIL] 真人克隆必须填写 --authorization（授权人/日期/范围；本人声线可写「本人」）")
+    src = Path(args.sample).expanduser()
+    if not src.is_file():
+        sys.exit(f"[FAIL] 样本不存在：{args.sample}")
+    if not args.reference_text and not args.transcribe:
+        sys.exit("[FAIL] 需要 --reference-text（样本逐字稿）或 --transcribe（调用 Voicebox Whisper）")
+    card = ASSETS / "voices" / f"{vid}.md"
+    if card.exists() and not args.force:
+        sys.exit(f"[FAIL] 声线卡已存在：{_posix(card.relative_to(ROOT))}；要重做加 --force")
+
+    lang = (args.language or "zh").lower()
+    engine = VOICEBOX_ENGINE_ALIASES.get(str(args.engine or "qwen").lower(), str(args.engine or "qwen").lower())
+    model = str(args.model_size or "0.6B").upper()
+    entry = tts_provider_entry("voicebox") or {}
+    base = _tts_base(args, entry, "voicebox")
+    if not base:
+        sys.exit(f"[FAIL] Voicebox 地址缺失：用 --base-url 或 {VOICEBOX_ENV}")
+
+    if args.dry_run:
+        print(f"[DRY] 将处理 {src} → assets/voices/samples/{vid}.wav"
+              f"（separate={args.separate} clean={args.clean} rnnoise={bool(args.rnnoise_model)}）")
+        print(f"[DRY] 将调用 {base} 建 profile、上传样本，并写声线卡 {_posix(card.relative_to(ROOT))}")
+        return
+    if not _tts_health(base, "voicebox"):
+        sys.exit(f"[FAIL] Voicebox 不可达：{base}/health；先启动 Voicebox 或用 --base-url 指定地址")
+
+    prepared, work = _prepare_sample(src, args.separate, args.clean, args.rnnoise_model)
+    dst = ASSETS / "voices" / "samples" / f"{vid}.wav"
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(prepared, dst)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    dur = probe_audio(dst)
+    stats = _audio_stats(dst)
+    nf = stats.get("noise_floor_db")
+    peak = stats.get("peak_db")
+    if dur is not None and not (3.0 <= dur <= 30.0):
+        sys.exit(f"[FAIL] 样本 {dur:.1f}s；允许 3–30s，建议 5–15s（先裁剪）")
+    if dur is not None and not (5.0 <= dur <= 15.0):
+        print(f"[WARN] 样本 {dur:.1f}s，建议 5–15s")
+    if nf is not None and nf > -42.0:
+        sys.exit(f"[FAIL] 样本背景声偏大（噪声底 {nf:.1f} dB > -42）；加 --separate/--clean 重做")
+    if peak is not None and peak > -0.5:
+        print(f"[WARN] 样本峰值 {peak:.1f} dB，可能削波")
+
+    ref = ""
+    if args.reference_text:
+        ref = args.reference_text.strip()
+        if ref.startswith("@"):
+            ref = read_text(Path(ref[1:])).strip()
+    if not ref:
+        try:
+            res = _http_multipart(f"{base}/transcribe",
+                                  {"language": lang, "model": args.stt_model}, dst)
+            ref = str(res.get("text") or "").strip()
+        except Exception as e:
+            sys.exit(f"[FAIL] 转写失败：{e}；可先用 --reference-text 提供逐字稿")
+        if not ref:
+            sys.exit("[FAIL] 转写结果为空；请用 --reference-text 提供逐字稿")
+
+    try:
+        prof = _http_json(f"{base}/profiles", {
+            "name": args.name or vid, "language": lang, "voice_type": "cloned",
+            "description": f"studio-flow {vid}; authorization: {auth}",
+        }, timeout=60)
+        pid = str(prof.get("id") or "")
+        if not pid:
+            sys.exit(f"[FAIL] Voicebox 未返回 profile_id：{prof}")
+        _http_multipart(f"{base}/profiles/{pid}/samples", {"reference_text": ref}, dst)
+    except Exception as e:
+        sys.exit(f"[FAIL] 建声线/传样本失败：{e}")
+
+    sample_rel = _posix(dst.relative_to(ROOT))
+    meta = {"tool": "voicebox", "profile_id": pid, "engine": engine, "model": model,
+            "language": lang, "seed": args.seed, "sample": sample_rel,
+            "sample_dur_s": round(dur, 2) if dur else None,
+            "sample_noise_floor_db": round(nf, 1) if nf is not None else None,
+            "reference_text": ref, "authorized": auth}
+    if args.instruct:
+        meta["instruct"] = args.instruct
+    lines = [
+        f"# 声线卡：{vid}", "",
+        f"- 来源：{src.name}（{auth}）",
+        "- 克隆工具：Voicebox",
+        f"- 参数：engine={engine} / model={model} / language={lang} / seed={args.seed}",
+        f"- 参考样本：{sample_rel}",
+        f"- 授权：{auth}", "",
+        "## 机器参数（`run tts` 与 `audio.voice-lock` 读取）", "",
+        "```json", json.dumps(meta, ensure_ascii=False), "```", "",
+        "- 同集所有声线卡 tool 必须一致；换工具或档案需重跑音频并重新签核。", "",
+    ]
+    card.parent.mkdir(parents=True, exist_ok=True)
+    card.write_text("\n".join(lines), encoding="utf-8")
+    ep.data.setdefault("tool_calls", []).append({
+        "at": today(), "capability": "tts", "provider": "voicebox", "model": model, "credits": 0,
+        "note": f"voice-create {vid} profile={pid} sample={sample_rel}",
+    })
+    ep.save()
+    print(f"[OK] 声线卡 {_posix(card.relative_to(ROOT))}｜profile={pid}")
+    qc = sample_rel
+    if dur is not None:
+        qc += f"｜{dur:.2f}s"
+    if nf is not None:
+        qc += f"｜噪声底 {nf:.1f} dB"
+    print(f"     样本 {qc}")
+    print(f"     参考文本：{ref[:60]}{'…' if len(ref) > 60 else ''}")
 
 
 def cmd_migrate(args) -> None:
@@ -2677,6 +3059,29 @@ def build_parser() -> argparse.ArgumentParser:
     tt.add_argument("--force", action="store_true", help="覆盖已存在的音频")
     tt.add_argument("--dry-run", action="store_true")
     tt.set_defaults(func=cmd_tts)
+
+    vo = sub.add_parser("voice", help="从参考样本创建 Voicebox 克隆声线并写声线卡（assets 工序）")
+    vo.add_argument("episode")
+    vo.add_argument("--id", required=True, help="声线 id，如 voice-narrator")
+    vo.add_argument("--name", default=None, help="Voicebox 里的显示名，默认同 --id")
+    vo.add_argument("--sample", required=True, help="参考音频（建议 5–15s 干净人声）")
+    vo.add_argument("--authorization", required=True, help="授权人/日期/范围；本人声线可写「本人」")
+    vo.add_argument("--reference-text", default=None,
+                    help="样本逐字稿；以 @ 开头按 UTF-8 文本文件读取")
+    vo.add_argument("--transcribe", action="store_true", help="用 Voicebox Whisper 自动转写样本")
+    vo.add_argument("--stt-model", default="small", help="转写模型 base/small/medium/large/turbo")
+    vo.add_argument("--language", default="zh")
+    vo.add_argument("--engine", default="qwen")
+    vo.add_argument("--model-size", default="0.6B")
+    vo.add_argument("--seed", type=int, default=42)
+    vo.add_argument("--instruct", default=None)
+    vo.add_argument("--separate", action="store_true", help="用 demucs 分离人声（去除 BGM）")
+    vo.add_argument("--clean", action="store_true", help="高通 + FFT 降噪 + 响度标准化")
+    vo.add_argument("--rnnoise-model", default=None, help="RNNoise .rnnn 模型路径（配合 --clean）")
+    vo.add_argument("--base-url", default=None, help=f"Voicebox 地址（默认 ${VOICEBOX_ENV} 或注册表）")
+    vo.add_argument("--force", action="store_true", help="覆盖已有声线卡并新建 profile")
+    vo.add_argument("--dry-run", action="store_true")
+    vo.set_defaults(func=cmd_voice)
 
     mg = sub.add_parser("migrate", help="把旧集 episode.json 补齐到当前 schema（不覆盖已有字段）")
     mg.add_argument("episode")

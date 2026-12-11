@@ -21,9 +21,9 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 
 ## 步骤（tts-lipsync 为例）
 
-1. **声线卡**：用 `tts` 克隆（Voicebox 并列首选 / CosyVoice2），音色/语速/情感锁死；文末写机器参数块（tool/profile_id/language/seed）。
+1. **声线卡**：`run voice <ep> --id voice-xxx --sample ref.wav --authorization "本人" --transcribe --separate --clean`；样本 5–15s、无 BGM、噪声底 ≤ -42 dB，参数（engine/model/language/seed）写进卡末 JSON 块。
 2. **选工具**：`plan --set tts=local:voicebox --confirm`；`pick <ep> --capability tts` 会探活并按 auto_order 推荐。
-3. **分句合成**：`run tts <ep>` 逐句出 48kHz wav，自动回填 `audio.csv` 的 file/dur、写 `locks.toolchain.tts` 与台账；无服务用 `mock` 演练。
+3. **分句合成**：`run tts <ep>` 逐句出 48kHz wav，自动回填 `audio.csv` 的 file/dur、记录文本 hash、写 `locks.toolchain.tts` 与台账；改词后重跑自动 `[REGEN]`。
 4. **试听**：签核 `audio.attest-audio`。
 5. **生成**：先音频后画面；I2V 微动或口型驱动。
 6. **抽卡**：每镜记录 take 数与废片原因；崩脸/崩手局部重绘或换镜。
@@ -42,13 +42,15 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 
 | 工序 | 检查 | 签核 |
 |---|---|---|
-| audio | `audio.csv-exists` `audio.header` `audio.files` `audio.durations` `audio.coverage` `audio.voice-cards` `audio.voice-lock`（native-av 跳过 files） | `audio.attest-audio` |
+| audio | `audio.csv-exists` `audio.header` `audio.files` `audio.durations` `audio.coverage` `audio.voice-cards` `audio.voice-lock` `audio.voice-sample` `audio.text-hash`（native-av 跳过 files） | `audio.attest-audio` |
 | music | `music.track` `music.duration` | `music.attest-music` |
 | shots | `shots.dirs` `shots.prompt-md` `shots.takes` `shots.refs`（native-av 加 `shots.audio-brief`） | `shots.attest-consistency`（drama/talking 加 `shots.attest-lipsync`） |
 
 ## 常见坑
 
 - 先出画面再配音 → 口型与情绪脱节，返工最贵。
+- 样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `run voice --separate/--clean` 重做。
+- 改了台词不重跑 → `audio.text-hash` 拦；重跑 `run tts` 自动重生成。
 - take 不记录 → 命中率无法复盘。
 - 同集换声线/换模型 → 音色与画风漂；`audio.voice-lock` 会拦工具/档案不一致。
 - native-av 不支持的语言 → 口型崩，退回 tts-lipsync。
