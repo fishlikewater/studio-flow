@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.0.4
 
 - `.agents/skills/` 不再入库：改为本地 `npm run sync:skills` 按需生成并加入 `.gitignore`；`check:skills` 在副本未生成时跳过，生成后仍校验与 `studio/skills/` 一致。
 - 文档与技能打磨：修复 `sf.py` 生成的守则里指向不存在的 `studio/AGENTS.md`（改为项目根 `AGENTS.md`）；`AGENTS.md` 章节编号 2.5 改回 2.4；`spec/index.md` 补全 `provider-spec` 与 `toolchain-spec`；README 修正 `--json` 列表、`assets`/归档说明与发版顺序；统一 CLI 写法为 `./studio/run` 并修正技能 description 的「本仓库」限定与术语（抽卡 → 多 take 筛选）。
