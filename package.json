@@ -20,7 +20,6 @@
     "studio/",
     "!studio/**/__pycache__/",
     "!**/*.pyc",
-    ".agents/",
     "AGENTS.md",
     "README.md",
     "docs/",
@@ -53,7 +52,9 @@
   "scripts": {
     "test": "python -m unittest discover -s tests -q",
     "pack:check": "node scripts/pack-check.mjs",
-    "release:check": "npm test && npm run pack:check && node scripts/check-release.mjs",
+    "sync:skills": "node scripts/sync-skills.mjs",
+    "check:skills": "node scripts/sync-skills.mjs --check",
+    "release:check": "npm test && npm run pack:check && npm run check:skills && node scripts/check-release.mjs",
     "release": "echo '发版：改两处版本号 + CHANGELOG → npm run release:check → git push origin main → git tag vX.Y.Z && git push origin vX.Y.Z（CI 通过后 Trusted Publishing 自动发布）'"
   }
 }

@@ -18,8 +18,8 @@ const must = [
   "studio/spec/materials-spec.md",
   "studio/templates/sources.csv",
   "studio/render-kit/src/MotionCamera.tsx",
-  ".agents/skills/studio-flow/SKILL.md",
-  ".agents/skills/studio-planning/SKILL.md",
+  "studio/skills/studio-flow/SKILL.md",
+  "studio/skills/studio-planning/SKILL.md",
   "AGENTS.md",
   "studio-flow",
 ];
@@ -36,6 +36,7 @@ const forbidden = [...files].filter(
     /^\.github\//.test(f) ||
     /^tests\//.test(f) ||
     /^\.studio-flow\//.test(f) ||
+    /^\.agents\//.test(f) ||
     /\.tgz$/.test(f)
 );
 

@@ -2944,7 +2944,7 @@ def _install_host(target: Path, hid: str, cfg: dict, meta: dict, dry: bool,
                   actions: list, files: list) -> None:
     sr = cfg.get("skillsRoot")
     if sr:
-        _copy_tree(ROOT / ".agents" / "skills", target / sr, dry, actions, f"{hid}: skills -> {sr}/")
+        _copy_tree(ROOT / "studio" / "skills", target / sr, dry, actions, f"{hid}: skills -> {sr}/")
         files.append(sr + "/")
     cp = cfg.get("commandsPath")
     if cp:
@@ -3014,6 +3014,8 @@ def cmd_install(args) -> None:
     if not (_plugins_root() / "hosts.json").exists():
         sys.exit("[FAIL] 未找到 studio/plugins/hosts.json：请在 studio-flow 源仓库执行 install"
                  "（安装器资产不随项目投放）")
+    if not (ROOT / "studio" / "skills").is_dir():
+        sys.exit("[FAIL] 未找到 studio/skills：技能源缺失，请在完整源码仓库执行 install")
     meta = _plugin_meta()
     hosts = _load_hosts()
     chosen = _resolve_hosts(args.host, target)

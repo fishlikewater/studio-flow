@@ -47,6 +47,8 @@ studio-flow init E:/你的视频项目    # 指定目录
 
 投放位置登记在 `studio/plugins/hosts.json`。codex / kimi-code / opencode / zcode 读取项目 `.agents/skills` 的行为与 cowork-flow 的宿主探针结论一致（见该仓库 host-assets.json 的 skillDiscovery evidence）。
 
+技能源在 `studio/skills/`（随 npm 包分发），安装时复制到目标项目的 `skillsRoot`。本仓库根部的 `.agents/skills/` 是 `npm run sync:skills` 从源生成的副本，只用于让本仓库自身被宿主识别；改技能只改 `studio/skills/`，`npm run check:skills`（已并入 `release:check`）会校验两份一致。
+
 ## 只装用得到的
 
 - 框架核心 `studio/` 投放（执行器、管线、规范、引导、门禁都供 AI 读取）；**安装器资产 `studio/plugins/` 不投放**。
