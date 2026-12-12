@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.0.2
+
+- npm 包名迁移到 `@fishlikewater/studio-flow`：原名 `studio-flow` 与既有包 `studioflow` 相似被 npm 拒绝；全局命令仍是 `studio-flow` / `sf`。
+- 发布流程切换为 GitHub Actions：推送 `v*` tag 触发 CI，校验通过后由 Trusted Publishing（`NPM_TOKEN` 兜底）发布 npm 并自动创建 GitHub Release。0.0.1 为本地手动发布，0.0.2 起由 CI 发布。
+
 ## 0.0.1
 
 - 新增 `studio/spec/drama-spec.md`（短剧/漫剧规范）：剧作改编与故事骨架、四锚点与角色设定图、轴线/正反打/景别递进、图生视频验收 8 项、成本与模型选择；`spec/index.md` 增加对应不变量。
