@@ -43,7 +43,7 @@
 ### 1. 安装
 
 ```bash
-npm install -g studio-flow
+npm install -g @fishlikewater/studio-flow
 studio-flow init --dry-run    # 预览将写入的文件
 studio-flow init              # 确认后安装，自动识别宿主
 ```

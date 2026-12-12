@@ -122,8 +122,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           version=$(node -p "require('./package.json').version")
-          if npm view "studio-flow@${version}" version >/dev/null 2>&1; then
-            echo "studio-flow@${version} is already published; skipping npm publish."
+          if npm view "@fishlikewater/studio-flow@${version}" version >/dev/null 2>&1; then
+            echo "@fishlikewater/studio-flow@${version} is already published; skipping npm publish."
           else
             npm publish
           fi
