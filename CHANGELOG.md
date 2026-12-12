@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.0.1
 
 - 新增 `studio/spec/drama-spec.md`（短剧/漫剧规范）：剧作改编与故事骨架、四锚点与角色设定图、轴线/正反打/景别递进、图生视频验收 8 项、成本与模型选择；`spec/index.md` 增加对应不变量。
 - 新增门禁 `shots.precheck`（drama 专属）与 `./studio/run precheck <ep>`：生成前检查模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位；不 PASS 不出片。
@@ -11,9 +11,6 @@
 - 修正 `studio-planning` 技能与剧本模板中 4.2 字/秒的旧基线（代码与门禁为 3.2）。
 - 文档同步：gates 02/03/04/05/07/08、`pipelines/README.md`、AGENTS 生成红线、README 管线表。
 - 测试：新增 `shots.precheck` 五条用例（通过/缺风格/风格不一致/参考无用途/未锁定）与 `shots.acceptance` 三条用例（缺验收/模板占位/通过）。
-
-## 0.0.1
-
 - 配音接入 Voicebox（开源本地语音工作室）：`capabilities.json` 的 `tts` 增加 `auto_order`（voicebox → cosyvoice2 → gpt-sovits → edge-tts）与条目级探活（HTTP `/health` + 本地命令），与 CosyVoice2 并列首选、按可用性自动选。
 - 新增 `run tts <ep>`：按 `audio.csv` 逐句调用 Voicebox REST，落地 48kHz wav、ffprobe 回填 `dur_s`、写调用台账与 `locks.tts`/`locks.toolchain.tts`；服务不可达或声线缺 `profile_id` 时明确失败，不假装成功。
 - 工具选择统一入口：`plan`/`pick` 覆盖 `tts` 与 `music-gen`（本地候选来自 capabilities 并探活）；计划所需能力按管线与 `audio_mode` 动态决定（native-av/source-audio/music 不要求 tts）。存量集若仍在 `brief` 阶段，需补选 `tts` 并重新确认。
