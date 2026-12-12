@@ -3,6 +3,14 @@
   "version": "0.0.2",
   "description": "AI 视频制作流程：阶段池管线、双轨门禁、创作方案确认、程序化渲染与发布门禁；CLI 与多宿主插件安装器。",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fishlikewater/studio-flow.git"
+  },
+  "homepage": "https://github.com/fishlikewater/studio-flow#readme",
+  "bugs": {
+    "url": "https://github.com/fishlikewater/studio-flow/issues"
+  },
   "bin": {
     "studio-flow": "bin/studio-flow.js",
     "sf": "bin/studio-flow.js"
