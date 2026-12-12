@@ -34,3 +34,6 @@ node_modules/
 # 项目内安装记录与渲染中间件
 .studio-flow/
 render/
+
+# 技能同步副本（由 npm run sync:skills 生成，不入库）
+.agents/skills/

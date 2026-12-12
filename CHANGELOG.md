@@ -1,5 +1,9 @@
 # 更新日志
 
+## 未发布
+
+- `.agents/skills/` 不再入库：改为本地 `npm run sync:skills` 按需生成并加入 `.gitignore`；`check:skills` 在副本未生成时跳过，生成后仍校验与 `studio/skills/` 一致。
+
 ## 0.0.3
 
 - 技能源迁入 `studio/skills/`（随 npm 包分发）；仓库根的 `.agents/skills/` 改为同步副本，只供本仓库自身被宿主识别，不再进包。新增 `npm run sync:skills` 与 `npm run check:skills`（已并入 `release:check`），防止源与副本漂移。

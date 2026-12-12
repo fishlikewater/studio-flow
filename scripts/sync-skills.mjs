@@ -38,6 +38,10 @@ const changed = srcFiles.filter(
 );
 
 if (checkOnly) {
+  if (!existsSync(DST)) {
+    console.log(`✓ ${DST} 未生成，跳过一致性校验（需要时运行 npm run sync:skills）`);
+    process.exit(0);
+  }
   const problems = [];
   if (missing.length) problems.push(`缺少：${missing.join(", ")}`);
   if (extra.length) problems.push(`多余：${extra.join(", ")}`);
