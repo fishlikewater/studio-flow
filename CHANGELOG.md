@@ -1,5 +1,10 @@
 # 更新日志
 
+## 未发布
+
+- 新增 `version` / `upgrade` 命令：`sf version` 显示版本、Python 与安装方式（npm 全局 / 源码仓库）；`sf upgrade` 检查 npm 最新版并执行全局升级，`--check` 只看不装，均支持 `--json`。
+- 仓库根新增 `sf` / `sf.cmd` 短启动器（与 npm 全局的 `sf` 一致，委托 `studio/run`）；README 与 `docs/install.md` 文档化 `sf` 短别名与升级用法。
+
 ## 0.0.4
 
 - `.agents/skills/` 不再入库：改为本地 `npm run sync:skills` 按需生成并加入 `.gitignore`；`check:skills` 在副本未生成时跳过，生成后仍校验与 `studio/skills/` 一致。

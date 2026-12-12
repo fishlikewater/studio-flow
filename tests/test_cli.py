@@ -874,5 +874,44 @@ class ShotsPrecheckTests(unittest.TestCase):
         self.assertEqual(self.result()["status"], "FAIL")
 
 
+class VersionUpgradeTests(unittest.TestCase):
+    def test_version_outputs_current_version(self):
+        r = run(["version"])
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("studio-flow", r.stdout)
+        self.assertRegex(r.stdout, r"\d+\.\d+\.\d+")
+
+    def test_version_json(self):
+        r = run(["version", "--json"])
+        data = json.loads(r.stdout)
+        self.assertRegex(data["version"], r"^\d+\.\d+\.\d+$")
+        self.assertIn(data["install"], {"npm", "source"})
+
+    def fake_npm(self, version):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        if os.name == "nt":
+            (tmp / "npm.cmd").write_text(f"@echo off\r\necho {version}\r\n", encoding="utf-8")
+        else:
+            p = tmp / "npm"
+            p.write_text(f"#!/bin/sh\necho {version}\n", encoding="utf-8")
+            p.chmod(0o755)
+        env = dict(os.environ)
+        env["PATH"] = str(tmp) + os.pathsep + env.get("PATH", "")
+        return env
+
+    def test_upgrade_check_reports_newer(self):
+        r = run(["upgrade", "--check"], env=self.fake_npm("9.9.9"))
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("可升级", r.stdout)
+        self.assertIn("9.9.9", r.stdout)
+
+    def test_upgrade_check_up_to_date(self):
+        current = json.loads((ROOT / "studio" / "plugins" / "manifest.json").read_text(encoding="utf-8"))
+        r = run(["upgrade", "--check"], env=self.fake_npm(current["version"]))
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("已是最新", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

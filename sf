@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# sf：studio-flow 的短命令（与 npm 全局安装后的 sf 一致）
+# 统一委托 studio/run，复用同一套 Python 3.10+ 发现逻辑
+exec "$(dirname "$0")/studio/run" "$@"

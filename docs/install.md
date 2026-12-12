@@ -7,12 +7,12 @@ studio-flow 是「项目内插件」：核心是 `studio/`（执行器 + 管线 
 在 **studio-flow 源仓库** 执行（安装器资产 `studio/plugins/` 不随项目投放，项目内不能再分发）。建议把源仓库根加入 PATH，之后任意目录可用：
 
 ```bash
-studio-flow init                  # 在当前目录安装，自动识别宿主
-studio-flow init --host codex     # 指定宿主
-studio-flow init E:/你的视频项目    # 指定目录
+sf init                  # 在当前目录安装，自动识别宿主
+sf init --host codex     # 指定宿主
+sf init E:/你的视频项目    # 指定目录
 ```
 
-`studio-flow`（Windows 用 `studio-flow.cmd`）是仓库根启动器；`init` 是 `install` 的简写，默认当前目录、`--host auto`。完整写法：
+`studio-flow`（Windows 用 `studio-flow.cmd`）是仓库根启动器，`sf` / `sf.cmd` 是同一入口的短命令；`init` 是 `install` 的简写，默认当前目录、`--host auto`。完整写法：
 
 ```bash
 # auto：按项目里的宿主目录自动识别（.codex / .kimi-code / .opencode / .zcode / .qoder / .claude / .cursor）

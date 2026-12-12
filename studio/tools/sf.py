@@ -3086,6 +3086,78 @@ def cmd_install(args) -> None:
         print('  ./studio/run new --series <系列> --id E01 --title "<标题>" --pipeline graphic')
 
 
+NPM_PACKAGE = "@fishlikewater/studio-flow"
+
+
+def _is_npm_install() -> bool:
+    return "node_modules" in ROOT.parts
+
+
+def _npm_latest() -> str:
+    npm = shutil.which("npm")
+    if not npm:
+        sys.exit("[FAIL] 找不到 npm：升级需要 Node/npm；未安装请先从 nodejs.org 安装")
+    r = subprocess.run([npm, "view", NPM_PACKAGE, "version"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        detail = (r.stderr or r.stdout).strip().splitlines()
+        sys.exit(f"[FAIL] 查询 {NPM_PACKAGE} 最新版失败：{detail[0] if detail else '未知错误'}")
+    return r.stdout.strip()
+
+
+def cmd_version(args) -> None:
+    meta = _plugin_meta()
+    info = {
+        "version": meta["version"],
+        "python": sys.version.split()[0],
+        "install": "npm" if _is_npm_install() else "source",
+        "root": str(ROOT),
+    }
+    if args.json:
+        print(json.dumps(info, ensure_ascii=False))
+        return
+    where = "npm 全局" if info["install"] == "npm" else "源码仓库"
+    print(f"studio-flow {info['version']}")
+    print(f"Python {info['python']}｜安装方式：{where}")
+    print(f"位置：{info['root']}")
+
+
+def cmd_upgrade(args) -> None:
+    current = _plugin_meta()["version"]
+    latest = _npm_latest()
+    result = {"current": current, "latest": latest, "updated": False}
+    if current == latest:
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(f"✓ 已是最新版本：{current}")
+        return
+    if args.check:
+        result["updated"] = False
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+        else:
+            print(f"可升级：{current} → {latest}")
+            print(f"执行：./studio/run upgrade（或 npm i -g {NPM_PACKAGE}@latest）")
+        return
+    if not _is_npm_install():
+        print(f"[INFO] 当前是源码仓库；升级的是 npm 全局包，源码自身更新请 git pull")
+    npm = shutil.which("npm")
+    if not npm:
+        sys.exit("[FAIL] 找不到 npm：升级需要 Node/npm")
+    print(f"升级 {NPM_PACKAGE}：{current} → {latest}")
+    r = subprocess.run([npm, "install", "-g", f"{NPM_PACKAGE}@latest"])
+    if r.returncode != 0:
+        sys.exit("[FAIL] 升级失败：检查 npm 权限（EACCES 时用 nvm 或调整 prefix）后重试")
+    result["updated"] = True
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+    else:
+        print(f"✓ 已升级到 {latest}；新终端或重新执行命令生效")
+        if _is_npm_install():
+            print(f"  当前进程仍运行旧版 {current}，下次调用即为新版")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="studio/run", description="studio-flow AI 视频制作管线")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -3272,6 +3344,15 @@ def build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("scaffold", help="按分镜表补建镜头目录与 prompt.md")
     sc.add_argument("episode")
     sc.set_defaults(func=cmd_scaffold)
+
+    ver = sub.add_parser("version", help="查看当前版本、Python 与安装方式")
+    ver.add_argument("--json", action="store_true")
+    ver.set_defaults(func=cmd_version)
+
+    up = sub.add_parser("upgrade", help="检查并升级 npm 全局包到最新版")
+    up.add_argument("--check", action="store_true", help="只检查版本，不执行升级")
+    up.add_argument("--json", action="store_true")
+    up.set_defaults(func=cmd_upgrade)
     return p
 
 

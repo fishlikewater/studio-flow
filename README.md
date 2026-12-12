@@ -44,11 +44,11 @@
 
 ```bash
 npm install -g @fishlikewater/studio-flow
-studio-flow init --dry-run    # 预览将写入的文件
-studio-flow init              # 确认后安装，自动识别宿主
+sf init --dry-run    # 预览将写入的文件（sf 是 studio-flow 的短别名）
+sf init              # 确认后安装，自动识别宿主
 ```
 
-`init` 把执行器、规范、技能和守则装进你的视频项目（`--host` 可指定 codex / claude-code / qoder / cursor 等宿主）。也可以直接在源仓库用 `./studio/run`，Windows 用 `studio\run.cmd`。
+`init` 把执行器、规范、技能和守则装进你的视频项目（`--host` 可指定 codex / claude-code / qoder / cursor 等宿主）。全局命令 `studio-flow` 与短别名 `sf` 等价；也可以直接在源仓库用 `./sf`（或 `./studio/run`），Windows 用 `sf.cmd`。
 
 ### 2. 新建一集
 
@@ -89,6 +89,7 @@ studio-flow init              # 确认后安装，自动识别宿主
 - **外部素材要留痕**：`./studio/run fetch <ep> --capability stock-video --query "老宅 门槛 特写"`，候选先给人选，选定后自动登记来源、作者与许可。
 - **全局看板**：`./studio/run status`。
 - **旧集升级**：`./studio/run migrate <ep>` 补齐 `episode.json` 字段，不覆盖已有内容。
+- **升级工具**：`sf upgrade` 检查并安装最新版；只看不装用 `sf upgrade --check`。
 
 ## 遇到问题
 
@@ -122,8 +123,10 @@ studio-flow init              # 确认后安装，自动识别宿主
 | `output <ep> [--size] [--fps]` | 调整输出规格 |
 | `status` | 全局看板 |
 | `install --target [--host] [--prune] [--dry-run]` | 按宿主安装到项目 |
+| `version [--json]` | 当前版本、Python 与安装方式（npm 全局 / 源码仓库） |
+| `upgrade [--check]` | 检查并升级 npm 全局包（`--check` 只看不装） |
 
-`next`、`check`、`precheck`、`status`、`env`、`providers`、`pick`、`plan`、`calls` 支持 `--json`。
+`next`、`check`、`precheck`、`status`、`env`、`providers`、`pick`、`plan`、`calls`、`version`、`upgrade` 支持 `--json`。
 
 </details>
 

@@ -22,6 +22,7 @@ const must = [
   "studio/skills/studio-planning/SKILL.md",
   "AGENTS.md",
   "studio-flow",
+  "sf",
 ];
 
 const missing = must.filter((f) => !files.has(f));
