@@ -18,6 +18,7 @@
     "publish": ["publish.attest-platform"]
   },
   "extra_checks": {
-    "board": ["board.lipsync-framing"]
+    "board": ["board.lipsync-framing"],
+    "shots": ["shots.precheck", "shots.acceptance"]
   }
 }

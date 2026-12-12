@@ -22,7 +22,7 @@
 
 ## 操作步骤
 
-1. **定声线参数**：音色、语速（0.9–1.0）、情感写进声线卡，全集不变；`seed` 固定防跨句漂移。
+1. **定声线参数**：音色、语速（0.9–1.0）、情感写进声线卡，全集不变；`seed` 固定防跨句漂移。情绪、重音、停顿、方言写进卡末 `instruct`，同一角色全集一致（例：东北口音、语速 0.95、外冷内热）。
 2. **建 Voicebox 档案**（用 Voicebox 时）：在 assets 工序跑
    ```bash
    ./studio/run voice <ep> --id voice-narrator --sample ref.wav \
@@ -63,6 +63,8 @@ A01,S01,旁白,voice-narrator,她手里这支绒花，能让枯枝重新开花,a
 - 换声线不更新卡 → 跨集音色不一致，`audio.voice-lock` 拦。
 - 用 `edge-tts` 却指望音色克隆 → 它不支持克隆。
 - 参考样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `run voice --separate/--clean` 重做。
+- 方言/口音与人物设定不符 → 审片按声音一致性退回，重建声线卡或改设定。
+- 多角色音色太接近 → 观众分不清谁在说话，至少一项（音色/语速/口音）明显区分。
 - 改了台词不重跑 → `audio.text-hash` 拦；重跑 `run tts` 自动重生成。`tts` 现在按 `/generate/{id}/status` 异步取音频，不再依赖 `/history`。
 
 ## 检查手段

@@ -93,6 +93,8 @@
 - 单镜 ≤ 6 秒；运镜只做微动。
 - 有台词的镜头用近景正脸，避免侧脸、远景、遮挡。
 - 每镜记录 prompt + take 数 + 废片原因。
+- 短剧每镜图生视频按 `studio/spec/drama-spec.md` 验收 8 项，`## 验收` 写 `结论：通过` 才可推进（`shots.acceptance`）。
+- 短剧出片前必须 `./studio/run precheck <ep>` PASS：模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位。
 - 动效按 `studio/spec/motion-spec.md`：分镜必须填 `motion`/`fx`/`transition`；程序化渲染的每镜 prompt 必须有"## 动效设计"，每镜至少两层在动；固定机位 ≤25%，同机位同动效不连用 3 镜，≥5 镜至少 2 种转场。
 
 ### 2.5 工具选择

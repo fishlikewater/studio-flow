@@ -15,13 +15,17 @@
 
 ## 操作步骤
 
-1. **选供应商**：`./studio/run pick <ep> --capability image2video`，同集不换。
-2. **写提示词**：按公式 `主体@ID + 动作表情 + 场景 + 景别运镜 + 光线风格`；风格前缀来自 bible。
-3. **生成**：图生视频只做微动；台词镜头用近景正脸。
-4. **抽卡筛选**：每镜记 take 数与废片原因（崩脸/崩手/背景穿帮）。
-5. **修复**：崩了的局部重绘；修不好换一镜，不带病使用。
-6. **记账**：每次调用 `./studio/run spend <ep> --capability image2video --provider <id> --credits N`。
-7. **抽检**：每镜抽一帧与定妆卡比对五官/发型/服化。
+1. **选供应商**：`./studio/run pick <ep> --capability image2video`，同集锁定一个模型；用分辨率/时长/出图数量控成本，不按镜头换模型。
+2. **写提示词**：短剧按 `风格/光线/镜头/人物/动作/台词/环境音` 七段写（[prompt-spec](../spec/prompt-spec.md) 第九节）；简单管线用公式 `主体@ID + 动作表情 + 场景 + 景别运镜 + 光线风格`。每镜的 `## 风格` 必须原样携带同一段前缀。
+3. **备齐参考图**：人物、场景、道具、构图预演逐张编号并写用途；缺哪个元素先补图，不要让模型猜。多角色同框每个角色单独一张参考图。
+4. **先试后出**：先低分辨率/5 秒试构图，通过后再出正片；一次少开版本，避免成倍计费。
+5. **生成前检查**：`./studio/run precheck <ep>` 必须 PASS——检查模型与锁定一致、各镜风格前缀一致、参考图与用途齐全、资产卡锚点与参考图就位、seed 已填。不 PASS 不出片，避免白花积分。
+6. **生成**：图生视频只做微动；台词镜头用近景正脸。
+7. **逐镜验收**：按 [drama-spec](../spec/drama-spec.md) 清单勾一致性/动作/物理/镜头/口型/风格/时长/接缝，结论写进 `prompt.md` 的 `## 验收`（`结论：通过` 或 `结论：未通过（原因）`）。drama 管线由 `shots.acceptance` 强制拦截。
+8. **抽卡筛选**：每镜记 take 数与废片原因（崩脸/崩手/穿模/动作缺失/背景穿帮）；预期 1–2 次重抽属正常，预算按 2 次计。
+9. **修复**：崩了的局部重绘或换脸；修不好换一镜，不带病使用。
+10. **记账**：每次调用 `./studio/run spend <ep> --capability image2video --provider <id> --credits N`。
+11. **抽检**：每镜抽一帧与定妆卡比对五官/发型/服化。
 
 ## 程序化路线（video=programmatic）
 
@@ -64,14 +68,18 @@
 - 不记 take → 命中率无法复盘。
 - 悄悄换模型 → 全片风格割裂。
 - 崩脸硬用 → 一条片毁掉质感。
+- 缺参考图直接生成 → 模型自由发挥，人物/道具必漂。
+- 便宜模型连抽 3 次仍崩 → 总成本反而更高，及时换模型。
+- 验收只写"看起来还行" → 没有逐项结论，等于没验。
 
 ## 检查手段
 
 | 自动检查 | 人工签核 | 自查 |
 |---|---|---|
 | `shots.dirs` `shots.prompt-md` `shots.takes` `shots.refs` `shots.approved` | `shots.attest-consistency` | 每镜像同一个人吗？ |
-| native-av：`shots.audio-brief` | drama/talking：`shots.attest-lipsync`；graphic：`shots.attest-visual` | 台词镜口型自然吗？ |
-| `shots.calls`（调用台账） | | 废片原因记了吗？ |
+| drama：`shots.precheck`（生成前）`shots.acceptance`（生成后） | drama/talking：`shots.attest-lipsync`；graphic：`shots.attest-visual` | 台词镜口型自然吗？ |
+| native-av：`shots.audio-brief` | | 废片原因记了吗？ |
+| `shots.calls`（调用台账） | | |
 
 ## 过关后
 

@@ -667,7 +667,7 @@ def checks_brief(ep: EP) -> list[dict]:
         goal = re.search(r"##\s*目标\s*\n+([^\n#].+)", t)
         out.append(result("brief.sections", bool(hook and goal), "钩子/目标已填写" if hook and goal else "钩子或目标为空"))
         body = re.sub(r"[#|\-\s]", "", t)
-        out.append(result("brief.size", 100 <= len(body) <= 800, f"正文 {len(body)} 字（100–800）"))
+        out.append(result("brief.size", 100 <= len(body) <= 1000, f"正文 {len(body)} 字（100–1000）"))
     else:
         out.append(result("brief.sections", False, "brief.md 缺失"))
         out.append(result("brief.size", False, "brief.md 缺失"))
@@ -1330,7 +1330,118 @@ def extra_lipsync_framing(ep: EP) -> dict:
     return result("board.lipsync-framing", not bad, "台词镜头均为近/中景" if not bad else f"台词镜头用了远景/全景：{bad}")
 
 
-EXTRA_CHECKS = {"board.lipsync-framing": extra_lipsync_framing}
+def _prompt_section(t: str, title: str) -> str:
+    if f"## {title}" not in t:
+        return ""
+    return t.split(f"## {title}", 1)[1].split("\n## ", 1)[0]
+
+
+def extra_shots_precheck(ep: EP) -> dict:
+    expect = expected_shots(ep)
+    if not expect:
+        return result("shots.precheck", None, "无分镜表，跳过")
+    plan = ep.data.get("tool_plan") or {}
+    route = (plan.get("video") or plan.get("render") or {}).get("route")
+    if route == "programmatic":
+        return result("shots.precheck", None, "程序化渲染，无生成参数一致性检查")
+    lock = ((ep.data.get("locks") or {}).get("toolchain") or {}).get("image2video") or {}
+    provider = (plan.get("video") or {}).get("provider") or lock.get("provider")
+    if provider == "mock":
+        return result("shots.precheck", None, "演练占位，跳过生成前一致性检查")
+    locked_model = lock.get("model") or (ep.data.get("locks") or {}).get("video_model")
+    if ep.data.get("provider_policy", "api") == "api" and not lock:
+        return result("shots.precheck", False, "未锁定生视频供应商/模型（先 run pick）")
+
+    rows = {r.get("shot_id"): r for r in (read_storyboard(ep) or [])}
+    problems, styles, models = [], {}, {}
+    for s in expect:
+        pm = ep.dir / "shots" / s / "prompt.md"
+        if not pm.exists():
+            problems.append(f"{s}(缺 prompt.md)")
+            continue
+        t = read_text(pm)
+        m = re.search(r"生视频[：:]\s*(.+)", _prompt_section(t, "模型"))
+        model = (m.group(1).strip() if m else "")
+        if not model or "待填" in model or "{{" in model:
+            problems.append(f"{s}(生视频模型未填)")
+        else:
+            models[s] = model
+            if locked_model and str(locked_model) not in model:
+                problems.append(f"{s}(模型与锁定不一致：{model})")
+        style = " ".join(_prompt_section(t, "风格").split())
+        style_body = re.sub(r"[（(][^）)]*[）)]", "", style).strip()
+        if not style_body:
+            problems.append(f"{s}(缺风格前缀)")
+        else:
+            styles[s] = style
+        ref_sec = _prompt_section(t, "参考图")
+        refs = re.findall(r"refs/([\w\-.]+\.(?:png|jpg|jpeg|webp))", ref_sec)
+        if not refs:
+            problems.append(f"{s}(未引用参考图)")
+        elif "控制" not in ref_sec and "用途" not in ref_sec:
+            problems.append(f"{s}(参考图未写用途)")
+        seed = _prompt_section(t, "seed").strip()
+        if not re.search(r"\d", seed) and not ("平台托管" in seed and "固定值" not in seed):
+            problems.append(f"{s}(seed 未填)")
+        row = rows.get(s) or {}
+        chars = [x for x in re.split(r"[;+,\s、]+", (row.get("character") or "")) if x]
+        scenes = [x for x in re.split(r"[;+,\s、]+", (row.get("scene") or "")) if x]
+        props = [x for x in re.split(r"[;+,\s、]+", (row.get("prop") or "")) if x]
+        board_refs = [x for x in re.split(r"[;+,\s、]+", (row.get("ref_images") or "")) if x]
+        for br in board_refs:
+            if br not in ref_sec:
+                problems.append(f"{s}(分镜参考图未进 prompt：{br})")
+        for aid in chars + scenes + props:
+            if aid not in t:
+                problems.append(f"{s}(未引用 {aid})")
+        for aid in chars + scenes + props:
+            if refs and not any(aid in r for r in refs):
+                problems.append(f"{s}(参考图未含 {aid})")
+        for kind, ids, min_refs in (("characters", chars, 3), ("scenes", scenes, 1), ("props", props, 1)):
+            for aid in ids:
+                card = ASSETS / kind / f"{aid}.md"
+                if not card.exists():
+                    continue
+                ct = read_text(card)
+                seg = _prompt_section(ct, "一致性锚点") if kind == "characters" else ""
+                items = [ln for ln in seg.splitlines() if re.match(r"\s*\d+[.、]\s*\S", ln)]
+                if kind == "characters" and len(items) < 3:
+                    problems.append(f"{s}({aid} 锚点不足 3 项)")
+                card_refs = re.findall(r"refs/([\w\-.]+\.(?:png|jpg|jpeg|webp))", ct)
+                if len(card_refs) < min_refs:
+                    problems.append(f"{s}({aid} 参考图不足 {min_refs} 张)")
+                missing = [f for f in card_refs if not (card.parent / "refs" / f).exists()]
+                if missing:
+                    problems.append(f"{s}({aid} 参考图缺失：{missing[:3]})")
+    if len(set(styles.values())) > 1:
+        problems.append("风格前缀不一致（各镜必须原样携带同一段）")
+    if len(set(models.values())) > 1:
+        problems.append("生视频模型不一致（同集锁定一个模型）")
+    return result("shots.precheck", not problems,
+                  "生成前参数一致（模型/风格/参考/锁）" if not problems
+                  else f"生成前问题：{problems}")
+
+
+def extra_shots_acceptance(ep: EP) -> dict:
+    expect = expected_shots(ep)
+    if not expect:
+        return result("shots.acceptance", None, "无分镜表，跳过")
+    bad = []
+    for s in expect:
+        pm = ep.dir / "shots" / s / "prompt.md"
+        t = read_text(pm) if pm.exists() else ""
+        seg = t.split("## 验收", 1)[1].split("\n## ", 1)[0] if "## 验收" in t else ""
+        if not seg:
+            bad.append(f"{s}(缺验收)")
+        elif not re.search(r"(?m)^\s*结论[：:]\s*通过", seg):
+            bad.append(f"{s}(未通过)")
+    return result("shots.acceptance", not bad,
+                  "每镜验收通过" if not bad else f"验收问题：{bad}")
+
+
+EXTRA_CHECKS = {"board.lipsync-framing": extra_lipsync_framing,
+                "shots.precheck": extra_shots_precheck,
+                "shots.acceptance": extra_shots_acceptance}
 
 
 def run_checks(ep: EP) -> list[dict]:
@@ -1536,6 +1647,16 @@ def cmd_check(args) -> None:
     else:
         print_report(ep, results)
     sys.exit(1 if any(r["status"] == "FAIL" for r in results) else 0)
+
+
+def cmd_precheck(args) -> None:
+    ep = resolve_ep(args.episode)
+    r = extra_shots_precheck(ep)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(f"[{r['status']}] {r['id']}  {r['message']}")
+    sys.exit(1 if r["status"] == "FAIL" else 0)
 
 
 def cmd_attest(args) -> None:
@@ -3122,6 +3243,11 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "next":
             sp.add_argument("--brief", action="store_true", help="单行输出，供 hook 注入")
         sp.set_defaults(func=fn)
+
+    pc = sub.add_parser("precheck", help="生成前一致性检查（模型/风格/参考/资产锚点）")
+    pc.add_argument("episode")
+    pc.add_argument("--json", action="store_true")
+    pc.set_defaults(func=cmd_precheck)
 
     a = sub.add_parser("attest", help="记录签核（AI 自检 --by ai；owner 须在用户确认后记录）")
     a.add_argument("episode")

@@ -739,5 +739,140 @@ class AudioGateTests(unittest.TestCase):
             {"probe": {"cmd": '{python} -c "import definitely_missing_module_xyz"'}}, {}))
 
 
+class ShotsAcceptanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("sf_accept_under_test", ROOT / "studio" / "tools" / "sf.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cls.mod = mod
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sf-accept-"))
+        (self.tmp / "shots" / "S01").mkdir(parents=True)
+        with (self.tmp / "storyboard.csv").open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=self.mod.SB_HEADER)
+            w.writeheader()
+            w.writerow({"shot_id": "S01", "dur_s": "3", "character": "char-a",
+                        "scene": "scene-a", "prop": "", "shot_type": "近景",
+                        "camera": "固定", "motion": "缓慢推近", "fx": "纸纹",
+                        "transition": "开场硬切", "line": "你好",
+                        "audio_ref": "", "ref_images": ""})
+        (self.tmp / "episode.json").write_text(json.dumps(
+            {"id": "X", "pipeline": "drama", "status": "shots",
+             "stages": ["shots"], "extra_checks": {"shots": ["shots.acceptance"]}},
+            ensure_ascii=False), encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def result(self):
+        return self.mod.extra_shots_acceptance(self.mod.EP(self.tmp))
+
+    def test_requires_acceptance_section(self):
+        (self.tmp / "shots" / "S01" / "prompt.md").write_text(
+            "## 模型\nx\n## 参考\nx\n## take 记录\nx\n## 抽检\nx\n", encoding="utf-8")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_template_placeholder_does_not_pass(self):
+        (self.tmp / "shots" / "S01" / "prompt.md").write_text(
+            "## 验收\n结论：未通过（原因）→ 改后重抽；全部勾选后写 `结论：通过`。\n",
+            encoding="utf-8")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_passed_acceptance(self):
+        (self.tmp / "shots" / "S01" / "prompt.md").write_text(
+            "## 验收\n- [x] 人物一致性\n\n结论：通过（take-02）\n", encoding="utf-8")
+        self.assertEqual(self.result()["status"], "PASS")
+
+
+class ShotsPrecheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("sf_precheck_under_test", ROOT / "studio" / "tools" / "sf.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cls.mod = mod
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sf-precheck-"))
+        self.original_assets = self.mod.ASSETS
+        assets = self.tmp / "assets"
+        self.mod.ASSETS = assets
+        (assets / "characters" / "refs").mkdir(parents=True)
+        (assets / "scenes" / "refs").mkdir(parents=True)
+        (assets / "characters" / "char-a.md").write_text(
+            "# 角色卡\n\n## 参考图\n- refs/char-a-front.png\n- refs/char-a-45.png\n- refs/char-a-full.png\n\n"
+            "## 一致性锚点\n1. 脸型\n2. 发型\n3. 服装\n4. 配饰\n", encoding="utf-8")
+        for name in ("char-a-front.png", "char-a-45.png", "char-a-full.png"):
+            (assets / "characters" / "refs" / name).write_bytes(b"png")
+        (assets / "scenes" / "scene-a.md").write_text(
+            "# 场景卡\n\n## 参考图\n- refs/scene-a-base.png\n", encoding="utf-8")
+        (assets / "scenes" / "refs" / "scene-a-base.png").write_bytes(b"png")
+        self.write_storyboard(["S01"])
+        (self.tmp / "episode.json").write_text(json.dumps({
+            "id": "P", "pipeline": "drama", "status": "shots", "stages": ["shots"],
+            "provider_policy": "api",
+            "locks": {"toolchain": {"image2video": {"provider": "jimeng", "model": "Seedance 2.x"}}},
+            "extra_checks": {"shots": ["shots.precheck", "shots.acceptance"]},
+        }, ensure_ascii=False), encoding="utf-8")
+        self.write_shot("S01", style="电影质感，16:9，冷白日光", model="Seedance 2.x")
+
+    def tearDown(self):
+        self.mod.ASSETS = self.original_assets
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write_storyboard(self, ids):
+        with (self.tmp / "storyboard.csv").open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=self.mod.SB_HEADER)
+            w.writeheader()
+            for sid in ids:
+                w.writerow({"shot_id": sid, "dur_s": "3", "character": "char-a",
+                            "scene": "scene-a", "prop": "", "shot_type": "近景",
+                            "camera": "固定", "motion": "缓慢推近", "fx": "纸纹",
+                            "transition": "开场硬切", "line": "你好",
+                            "audio_ref": "", "ref_images": ""})
+
+    def write_shot(self, sid, style, model="Seedance 2.x", refs=True):
+        d = self.tmp / "shots" / sid
+        (d / "refs").mkdir(parents=True, exist_ok=True)
+        (d / "refs" / "char-a-front.png").write_bytes(b"png")
+        (d / "refs" / "scene-a-base.png").write_bytes(b"png")
+        ref_line = ("- 图1 refs/char-a-front.png 控制人物A\n"
+                    "- 图2 refs/scene-a-base.png 控制场景") if refs else ""
+        (d / "prompt.md").write_text(
+            f"# 镜头：{sid}\n\n## 模型\n- 生视频：{model}\n\n## 风格\n{style}\n\n"
+            f"## 参考图\n{ref_line}\n\n## seed\n42\n\n正文 @char-a scene-a\n",
+            encoding="utf-8")
+
+    def result(self):
+        return self.mod.extra_shots_precheck(self.mod.EP(self.tmp))
+
+    def test_pass(self):
+        self.assertEqual(self.result()["status"], "PASS")
+
+    def test_missing_style_fails(self):
+        (self.tmp / "shots" / "S01" / "prompt.md").write_text(
+            "## 模型\n- 生视频：Seedance 2.x\n## 参考图\n- 图1 refs/char-a-front.png 控制人物A\n"
+            "## seed\n42\n正文 @char-a scene-a\n", encoding="utf-8")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_style_mismatch_fails(self):
+        self.write_storyboard(["S01", "S02"])
+        self.write_shot("S02", style="古装宫廷，冷调")
+        self.assertEqual(self.result()["status"], "FAIL")
+        self.assertIn("风格", self.result()["message"])
+
+    def test_missing_refs_purpose_fails(self):
+        self.write_shot("S01", style="电影质感，16:9，冷白日光", refs=False)
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_missing_lock_fails(self):
+        data = json.loads((self.tmp / "episode.json").read_text(encoding="utf-8"))
+        data["locks"] = {}
+        (self.tmp / "episode.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+
 if __name__ == "__main__":
     unittest.main()

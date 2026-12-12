@@ -27,6 +27,7 @@
 - 动效按 [motion-spec](../spec/motion-spec.md)：机位有变化、转场有语言、字幕不整段静态。
 - 引用资产 ID，不重新描述外貌。
 - 台词镜头近景正脸（由 `board.lipsync-framing` 自动兜底）。
+- 对话戏有正反打/过肩覆盖，遵守 180° 轴线；景别有递进（见 [drama-spec](../spec/drama-spec.md)）。
 
 ## 常见失败
 

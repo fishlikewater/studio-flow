@@ -17,7 +17,7 @@
 | ID | 名称 | 工序 | 适用 |
 |---|---|---|---|
 | `portrait` | 人物写真流 | 选题→剧本→分镜→资产→配音→生成→剪辑→审片→发布 | 非遗女神、古风美人 |
-| `drama` | AI 短剧连载 | 同 portrait，另加台词/口型签核与景别检查 | 爽文、复仇、连载剧情 |
+| `drama` | AI 短剧连载 | 同 portrait，另加台词/口型签核、景别检查与逐镜验收 | 爽文、复仇、连载剧情 |
 | `talking` | 数字人口播 | 选题→剧本→资产→配音→生成→剪辑→审片→发布 | 知识、带货、虚拟主播 |
 | `graphic` | 图形化口播 | 同 talking，无口型，程序化渲染 | 冷知识、数据科普 |
 | `montage` | 素材混剪 / 纪录片 | 选题→剧本→资产(素材)→配音→剪辑→审片→发布 | 解说混剪、老照片 |
@@ -84,6 +84,7 @@ studio-flow init              # 确认后安装，自动识别宿主
   ./studio/run tts <ep>     # 按 audio.csv 逐句合成，转 48kHz、回填时长、记账
   ```
 
+- **出片前自检**：`./studio/run precheck <ep>` 检查模型/风格/参考/锚点是否一致，PASS 再生成。
 - **没有 API 时验证流程**：`./studio/run mock <ep>` 给当前工序补演练占位；发布前会强制拦截占位文件，换成真实素材才放行。
 - **外部素材要留痕**：`./studio/run fetch <ep> --capability stock-video --query "老宅 门槛 特写"`，候选先给人选，选定后自动登记来源、作者与许可。
 - **全局看板**：`./studio/run status`。
@@ -94,6 +95,7 @@ studio-flow init              # 确认后安装，自动识别宿主
 | 情况 | 先做什么 |
 |---|---|
 | 不知道当前做到哪一步 | `./studio/run next <ep>` |
+| 担心生成出来人物漂、风格乱 | 出片前 `./studio/run precheck <ep>` |
 | check 有 FAIL 不知道怎么修 | 看 `./studio/run guide <ep>` 和 [studio/gates/](studio/gates/) |
 | 不知道工具/API 密钥是否可用 | `./studio/run env` |
 | 想换宿主或重装 | `studio-flow init --prune`，见 [docs/install.md](docs/install.md) |
@@ -106,6 +108,7 @@ studio-flow init              # 确认后安装，自动识别宿主
 |---|---|
 | `new --series --id --title --pipeline [--audio-mode] [--duration] [--size] [--fps]` | 按管线建集 |
 | `next <ep>` / `guide <ep>` / `check <ep>` | 当前工序 / 创作引导 / 自动检查 |
+| `precheck <ep>` | 生成前一致性检查（模型/风格/参考/锚点） |
 | `attest <ep> <ID> --note [--by ai]` | 记录签核 |
 | `approve <ep> brief\|script\|shots --note` | 记录用户确认（锁定内容摘要） |
 | `advance <ep>` | 门禁通过后推进 |

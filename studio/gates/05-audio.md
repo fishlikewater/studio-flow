@@ -32,6 +32,7 @@
 - 每句台词在清单中，且与剧本文本一致。
 - 声线卡参数锁定，全集不换；工具与档案写入 `locks.tts` / `locks.toolchain.tts`。
 - 参考样本 5–15s、无 BGM、无削波；`audio.voice-sample` PASS（旧卡 SKIP）。
+- 声线卡记录音色/语速/情感/方言口音，同集不换。
 - 台词文本 hash 与音频一致；改词后已重跑 `run tts`（`audio.text-hash` PASS 或旧集 SKIP）。
 - 专有名词、数字读法核对；单段时长与分镜接近（±20%）。
 

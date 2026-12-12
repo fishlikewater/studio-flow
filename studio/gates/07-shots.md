@@ -15,6 +15,8 @@
 | `shots.motion` | 【程序化】每镜 prompt 含"## 动效设计"，覆盖运镜/视差/动效字幕/转场/节奏中 ≥3 项；全片运动语言 ≥3 类 |
 | `shots.audio-brief` | 【native-av】每镜 prompt 含"声音"简报（音色/台词/语言） |
 | `shots.approved` | owner 已确认全部镜头方案；任一 prompt.md 改动后自动失效 |
+| `shots.precheck` | 【drama 专属】生成前：模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位（`run precheck`） |
+| `shots.acceptance` | 【drama 专属】每镜 prompt.md 含 `## 验收` 且 `结论：通过` |
 
 ## 人工签核
 
@@ -29,6 +31,9 @@
 - 先音频后画面：台词音频已定稿。
 - prompt 引用 `@资产ID`，运镜只微动，单镜 ≤6 秒。
 - 每镜记录 take 数与废片原因（复盘命中率用）。
+- 生成前 `./studio/run precheck <ep>` PASS；不 PASS 不出片。
+- 参考图编号并写明用途；缺元素先补图。
+- 每镜验收 8 项（一致性/动作/物理/镜头/口型/风格/时长/接缝）通过，drama 由 `shots.acceptance` 强制。
 
 ## 常见失败
 

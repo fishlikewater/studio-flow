@@ -25,10 +25,12 @@
 1. 在 `studio/pipelines/` 新建 `<id>.json`，字段照抄现有文件：
    - `stages`：从工序池里挑，按顺序
    - `attest`：每个工序的必签核 ID（可自定义，如 `edit.attest-beat`）
-   - `extra_checks`：按工序挂专属检查（可选，目前支持 `board.lipsync-framing`）
+   - `extra_checks`：按工序挂专属检查（可选，见下）
    - `required_assets`：建集时需要至少各 1 张卡的资产类型
 2. 用 `./studio/run new --pipeline <id>` 验证能否建集、check 是否正常。
 3. 不需要改 `sf.py`，除非要新增检查项（在 `EXTRA_CHECKS` 里注册）。
+
+`extra_checks` 已注册的专属检查：`board.lipsync-framing`（台词镜不得远景/全景）、`shots.precheck`（生成前模型/风格/参考/锚点一致）、`shots.acceptance`（每镜 `prompt.md` 含 `## 验收` 且 `结论：通过`）。新增检查需在 `sf.py` 的 `EXTRA_CHECKS` 注册。
 
 ## 定集快照
 

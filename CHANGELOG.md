@@ -1,5 +1,17 @@
 # 更新日志
 
+## 未发布
+
+- 新增 `studio/spec/drama-spec.md`（短剧/漫剧规范）：剧作改编与故事骨架、四锚点与角色设定图、轴线/正反打/景别递进、图生视频验收 8 项、成本与模型选择；`spec/index.md` 增加对应不变量。
+- 新增门禁 `shots.precheck`（drama 专属）与 `./studio/run precheck <ep>`：生成前检查模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位；不 PASS 不出片。
+- 新增门禁 `shots.acceptance`（drama 专属）：每镜 `prompt.md` 必须含 `## 验收` 且 `结论：通过`；`drama.json` 快照新增 `extra_checks.shots`，仅影响新建集。
+- `prompt-spec` 增加第九节「短剧分节提示」（风格/光线/镜头/人物/动作/台词/环境音）与参考图编号规则；`visual-spec` 增加短剧角色设定图、表情表、服化拆解、多角色同框与 `style-*` 风格预设。
+- 引导补强：`01-brief` 增加商业目标/预算/试点；`02-script` 增加改编授权与故事骨架、集尾钩子；`03-board` 增加调度与对话覆盖；`04-assets` 增加四锚点/风格卡/反推提示词；`07-shots` 增加参考编排/试生成/逐镜验收；`08-edit` 增加电平/字幕/调色/声音分层；`05-audio` 增加表演标注与方言一致性。
+- 模板：`brief.md` 增加「商业目标与预算」（`brief.size` 上限同步放宽到 1000 字）；`script.md` 语速基线修正为 3.2 字/秒并增加故事骨架/集尾钩子；`character-card.md` 增加身份/关系/服化拆解/表情表/四锚点/角色风格；`shot-prompt.md` 增加参考图表与 `## 验收`；新增 `style-card.md`；`voice-card.md` 增加方言口音。
+- 修正 `studio-planning` 技能与剧本模板中 4.2 字/秒的旧基线（代码与门禁为 3.2）。
+- 文档同步：gates 02/03/04/05/07/08、`pipelines/README.md`、AGENTS 生成红线、README 管线表。
+- 测试：新增 `shots.precheck` 五条用例（通过/缺风格/风格不一致/参考无用途/未锁定）与 `shots.acceptance` 三条用例（缺验收/模板占位/通过）。
+
 ## 0.0.1
 
 - 配音接入 Voicebox（开源本地语音工作室）：`capabilities.json` 的 `tts` 增加 `auto_order`（voicebox → cosyvoice2 → gpt-sovits → edge-tts）与条目级探活（HTTP `/health` + 本地命令），与 CosyVoice2 并列首选、按可用性自动选。
