@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.0.3
+
+- 技能源迁入 `studio/skills/`（随 npm 包分发）；仓库根的 `.agents/skills/` 改为同步副本，只供本仓库自身被宿主识别，不再进包。新增 `npm run sync:skills` 与 `npm run check:skills`（已并入 `release:check`），防止源与副本漂移。
+- `.gitignore` 忽略 `.idea/`、`*.iml`；`npm run release` 提示补充「先推 main 再推 tag」的顺序。
+
 ## 0.0.2
 
 - npm 包名迁移到 `@fishlikewater/studio-flow`：原名 `studio-flow` 与既有包 `studioflow` 相似被 npm 拒绝；全局命令仍是 `studio-flow` / `sf`。
