@@ -23,6 +23,10 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
+# IDE
+.idea/
+*.iml
+
 # Node / npm
 node_modules/
 *.tgz
