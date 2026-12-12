@@ -3,7 +3,7 @@
 **目标**：剪出成片，参数达标，工程可回溯。
 **交付物**：`edit/` 工程 + `export/<集ID>-final.mp4`
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|

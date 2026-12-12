@@ -17,9 +17,9 @@
 | ID | 名称 | 工序 | 适用 |
 |---|---|---|---|
 | `portrait` | 人物写真流 | 选题→剧本→分镜→资产→配音→生成→剪辑→审片→发布 | 非遗女神、古风美人 |
-| `drama` | AI 短剧连载 | 同 portrait，另加台词/口型签核、景别检查与逐镜验收 | 爽文、复仇、连载剧情 |
+| `drama` | AI 短剧连载 | 同 portrait；追加台词/口型签核、景别检查、生成前检查与逐镜验收 | 爽文、复仇、连载剧情 |
 | `talking` | 数字人口播 | 选题→剧本→资产→配音→生成→剪辑→审片→发布 | 知识、带货、虚拟主播 |
-| `graphic` | 图形化口播 | 同 talking，无口型，程序化渲染 | 冷知识、数据科普 |
+| `graphic` | 图形化口播 | 工序同 talking；无口型要求，适合程序化渲染 | 冷知识、数据科普 |
 | `montage` | 素材混剪 / 纪录片 | 选题→剧本→资产(素材)→配音→剪辑→审片→发布 | 解说混剪、老照片 |
 | `mv` | AI 音乐 MV | 选题→配乐→分镜→资产→生成→剪辑→审片→发布 | Suno 歌曲卡点 |
 | `localize` | 本地化译制 | 选题→剧本(翻译)→配音→剪辑→审片→发布 | 多语种分发 |
@@ -123,16 +123,16 @@ studio-flow init              # 确认后安装，自动识别宿主
 | `status` | 全局看板 |
 | `install --target [--host] [--prune] [--dry-run]` | 按宿主安装到项目 |
 
-`next`、`check`、`status`、`env`、`providers`、`pick`、`plan`、`calls` 支持 `--json`。
+`next`、`check`、`precheck`、`status`、`env`、`providers`、`pick`、`plan`、`calls` 支持 `--json`。
 
 </details>
 
 ## 目录
 
-- `studio/`：执行器（`tools/sf.py`）、管线、规范、引导、门禁、模板、动效组件
-- `assets/`：跨系列资产库（人物 / 场景 / 道具 / 声线 / 风格）
+- `studio/`：执行器（`tools/sf.py`）、管线、规范、引导、门禁、模板、技能、动效组件
+- `assets/`：跨系列资产库（人物 / 场景 / 道具 / 声线；风格卡按需建在 `assets/styles/`）
 - `series/<系列>/episodes/<集>/`：单集全部产物，`episode.json` 是唯一事实源
-- `archive/`：归档
+- 归档：走 `archive` 工序冻结，不建独立目录；新需求开新集
 
 ## 文档
 
@@ -149,7 +149,7 @@ studio-flow init              # 确认后安装，自动识别宿主
 
 ## 发版
 
-CI 在每次 push / PR 上运行 `npm run release:check`。发版时同步修改 `package.json` 与 `studio/plugins/manifest.json` 的版本，推送 `v<version>` tag，CI 通过后自动发布 npm 与 GitHub Release。
+CI 在每次 push / PR 上运行 `npm run release:check`。发版时同步修改 `package.json` 与 `studio/plugins/manifest.json` 的版本，**先推 `main`、再推 `v<version>` tag**；CI 通过后由 Trusted Publishing 自动发布 npm 并创建 GitHub Release。顺序不能反：`workflow_run` 用的是默认分支上的 workflow 文件。
 
 ## 许可
 

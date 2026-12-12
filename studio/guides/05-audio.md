@@ -34,8 +34,8 @@
    - 只补某几段：`--only A01,A03`；覆盖重生成：`--force`；换地址：`--base-url` 或 `VOICEBOX_BASE_URL`；换引擎：`--engine qwen`。
    - 任意 OpenAI 兼容服务：`--api openai --provider openai-compatible --base-url <地址> --profile <voice>`（地址也可用 `STUDIO_FLOW_TTS_BASE_URL`）。
    - 服务未启动会明确 FAIL（不会假装成功）。
-4. **试听**：重点听专有名词、数字、断句；不满意改台账文本后重跑 `run tts`（会自动重生成该段）。
-5. **写清单**：`audio.csv` 填 `seg_id/shot_id/speaker/voice_id/text/file/dur_s`（`run tts` 会自动补 `file` 与 `dur_s`）。
+4. **试听**：重点听专有名词、数字、断句；不满意改台账文本后重跑 `./studio/run tts`（会自动重生成该段）。
+5. **写清单**：`audio.csv` 填 `seg_id/shot_id/speaker/voice_id/text/file/dur_s`（`./studio/run tts` 会自动补 `file` 与 `dur_s`）。
 6. **对齐时长**：单段音频时长与分镜 `dur_s` 接近（±20%）。
 7. **无服务演练**：`./studio/run mock <ep>` 生成 `*.mock.wav`，`audio.files` 会 SKIP；发布前必须替换真实音频。
 
@@ -62,10 +62,10 @@ A01,S01,旁白,voice-narrator,她手里这支绒花，能让枯枝重新开花,a
 - 台账里 `shot_id` 与剧本对不上 → `audio.coverage` 拦。
 - 换声线不更新卡 → 跨集音色不一致，`audio.voice-lock` 拦。
 - 用 `edge-tts` 却指望音色克隆 → 它不支持克隆。
-- 参考样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `run voice --separate/--clean` 重做。
+- 参考样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `./studio/run voice --separate/--clean` 重做。
 - 方言/口音与人物设定不符 → 审片按声音一致性退回，重建声线卡或改设定。
 - 多角色音色太接近 → 观众分不清谁在说话，至少一项（音色/语速/口音）明显区分。
-- 改了台词不重跑 → `audio.text-hash` 拦；重跑 `run tts` 自动重生成。`tts` 现在按 `/generate/{id}/status` 异步取音频，不再依赖 `/history`。
+- 改了台词不重跑 → `audio.text-hash` 拦；重跑 `./studio/run tts` 自动重生成。`tts` 现在按 `/generate/{id}/status` 异步取音频，不再依赖 `/history`。
 
 ## 检查手段
 

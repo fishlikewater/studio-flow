@@ -1,6 +1,6 @@
 ---
 name: studio-flow
-description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。当用户在本仓库要求"做第 N 集/继续某集/检查某集能不能发/换一种管线"时使用；不用于纯问答。
+description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。当用户在当前项目要求"做第 N 集/继续某集/检查某集能不能发/换一种管线"时使用；不用于纯问答。
 ---
 
 # studio-flow 协作技能
@@ -31,7 +31,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 |---|---|
 | 选题、剧本、台词 | `studio-planning` |
 | 分镜、角色/场景/道具卡、提示词 | `studio-visual` |
-| 声音模式、配音、口型、生成抽卡 | `studio-voice-shots` |
+| 声音模式、配音、口型、生成与多 take 筛选 | `studio-voice-shots` |
 
 ## 推进方式
 
@@ -87,5 +87,5 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 - 禁止调换"先声音后画面"；声音来源以 `episode.json.audio_mode` 为准，同一集不混用。
 - 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`，节奏按 `studio/spec/motion-spec.md`。
 - 禁止把"平台生成成功"说成"门禁通过"。
-- drama 生成前必须 `run precheck` PASS，生成后每镜 `## 验收` 写 `结论：通过` 才能推进。
+- drama 生成前必须 `./studio/run precheck` PASS，生成后每镜 `## 验收` 写 `结论：通过` 才能推进。
 - AIGC 标识、真人声音授权、史实核验三项缺一不可。

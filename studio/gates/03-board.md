@@ -4,7 +4,7 @@
 **交付物**：`storyboard.csv`
 **适用管线**：portrait、drama、mv（talking/montage/localize 无此工序）
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|

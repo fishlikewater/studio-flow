@@ -34,7 +34,7 @@
 | `query` | 否 | 检索词，便于复盘 |
 | `notes` | 否 | 分辨率、裁切、使用镜号 |
 
-`run fetch --pick` 会自动写这行；手工放入的素材必须自己补齐，否则 `assets.footage-license` / `publish.footage-license` 拦截。
+`./studio/run fetch --pick` 会自动写这行；手工放入的素材必须自己补齐，否则 `assets.footage-license` / `publish.footage-license` 拦截。
 
 ## 三、检索与使用
 

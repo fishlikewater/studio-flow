@@ -1,6 +1,6 @@
 # 工具计划（计划即契约）
 
-在 `brief` 工序就确定本集用什么工具，之后所有工序按计划执行，避免中途换工具导致风格和成本失控。
+在 `brief` 工序就确定本集用什么工具，之后所有工序按计划执行，避免中途换工具导致风格和成本失控。规范细节（原则、能力矩阵、本机策略、调用模板）见 `studio/spec/toolchain-spec.md`；本文只讲计划命令与流程。
 
 ## 三条路线
 
@@ -35,7 +35,7 @@
 | localize | tts、render |
 
 - `tts` 与 `music-gen` 是**本地能力**，候选来自 `capabilities.json` 的 `auto_order`（Voicebox → CosyVoice2 → GPT-SoVITS → edge-tts；ACE-Step → MusicGen），选择时按探活结果推荐。
-- 任意 OpenAI 兼容 TTS 作为通用兜底：`plan --set tts=api:openai-compatible`，再 `run tts --api openai --base-url <地址> --profile <voice>`；地址也可用 `STUDIO_FLOW_TTS_BASE_URL`。
+- 任意 OpenAI 兼容 TTS 作为通用兜底：`plan --set tts=api:openai-compatible`，再 `./studio/run tts --api openai --base-url <地址> --profile <voice>`；地址也可用 `STUDIO_FLOW_TTS_BASE_URL`。
 - `audio_mode` 为 `native-av` / `source-audio` / `music` 时，不要求 `tts`（声音随画面、原素材或生成音乐）。
 - 升级提示：当前版本起 `voiceover` / `tts-lipsync` 管线要求确认 `tts`；存量集若仍在 `brief` 阶段，需补选后重新 `--confirm`。
 
@@ -49,11 +49,11 @@
 
 - `shots`：API 路线查生成调用台账；`programmatic` 路线查渲染台账（`capability=render`）。
 - `edit`：仍验成片参数与音轨，与路线无关。
-- `spend`：API 按 credits 记账；本地/程序化记 0 credits，保留台账。
+- `./studio/run spend`：API 按 credits 记账；本地/程序化记 0 credits，保留台账。
 
 ## 推荐依据
 
-- `api` 候选来自 `studio/providers.json`（加权评分，可用 `pick` 查看）。
+- `api` 候选来自 `studio/providers.json`（加权评分，可用 `./studio/run pick` 查看）。
 - `local` 与 `programmatic` 候选来自清单，见 `studio/capabilities.json`。
 - `tts` / `music-gen` 的候选与 `auto_order` 在 `studio/capabilities.json`；`pick <ep> --capability tts` 会先探活再写入 `locks.toolchain.tts`。
 - 改推荐：更新 `providers.json` 的分数，或调整 `capabilities.json` 的 `auto_order` 与探活。

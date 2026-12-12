@@ -1,6 +1,6 @@
 ---
 name: studio-visual
-description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物/场景/道具卡、写结构化提示词、锁定一致性。当用户要求"排分镜/定角色/写生图提示词/角色老是漂"时使用；不用于配音或剪辑。
+description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物/场景/道具/风格卡、写结构化提示词、锁定一致性。当用户要求"排分镜/定角色/写生图提示词/角色老是漂"时使用；不用于配音或剪辑。
 ---
 
 # 视觉：分镜与资产（board / assets）
@@ -53,7 +53,7 @@ description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物
 
 ## 外部素材
 
-- 用 `run fetch` 检索（Pexels/Pixabay/Openverse），候选先给用户确认，`--pick` 后才下载并自动写 `footage/sources.csv`。
+- 用 `./studio/run fetch` 检索（Pexels/Pixabay/Openverse），候选先给用户确认，`--pick` 后才下载并自动写 `footage/sources.csv`。
 - 许可白名单、台账字段、b-roll 占比（≤1/3 镜头、同一素材 ≤3 镜）见 `studio/spec/materials-spec.md`。
 - `assets.footage-sources` / `assets.footage-license` 拦未登记、未知许可、hash 失配；发布前 `publish.footage-license` 复核。
 

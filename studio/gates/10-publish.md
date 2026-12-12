@@ -3,7 +3,7 @@
 **目标**：合规发布，物料齐全，数据可回填。
 **交付物**：`episode.json.publish` 字段 + 封面文件
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|

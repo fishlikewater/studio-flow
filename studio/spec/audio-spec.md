@@ -46,7 +46,7 @@
 
 ### 1.1 机器参数块
 
-声线卡末尾放一个 JSON 代码块，`run tts` 与 `audio.voice-lock` 读取它：
+声线卡末尾放一个 JSON 代码块，`./studio/run tts` 与 `audio.voice-lock` 读取它：
 
 ```json
 {"tool": "voicebox", "profile_id": "abc123", "engine": "qwen", "model": "0.6B", "language": "zh", "seed": 42, "instruct": "温柔克制，语速 0.95"}
@@ -71,23 +71,23 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 ```
 
 - `capabilities.json.tts.auto_order`：`voicebox → cosyvoice2 → gpt-sovits → edge-tts`，探活通过的第一个即为推荐（Voicebox 与 CosyVoice2 并列首选）。
-- `run tts` 内置两种协议：Voicebox REST（`api_style=voicebox`）与 OpenAI 兼容 `/v1/audio/speech`（`api_style=openai`）。任何兼容服务都可用 `--api openai --provider openai-compatible --base-url ... --profile <voice>` 接入。
+- `./studio/run tts` 内置两种协议：Voicebox REST（`api_style=voicebox`）与 OpenAI 兼容 `/v1/audio/speech`（`api_style=openai`）。任何兼容服务都可用 `--api openai --provider openai-compatible --base-url ... --profile <voice>` 接入。
 - 地址优先级：`--base-url` → `VOICEBOX_BASE_URL` / `STUDIO_FLOW_TTS_BASE_URL` → `capabilities.json` 条目的 `base_url` → 内置默认；执行器不写死某台机器的地址。
 - 引擎/模型枚举从运行中的 Voicebox `/openapi.json` 读取，失败时回退内置列表并交由服务端校验。
 - 锁定结果写 `episode.json.locks.toolchain.tts`（provider / profiles / model / language / seeds / api），声线逐个记在 `locks.tts.profiles`。
-- 调用后必须记账（本地 `credits=0` 也要记），`run tts` 自动写 `tool_calls`。
+- 调用后必须记账（本地 `credits=0` 也要记），`./studio/run tts` 自动写 `tool_calls`。
 - 换工具视为换声线：必须重跑该集已产出的音频并重新签核。
 
 ### 1.3 Voicebox 接入约束
 
 - 形态：本地桌面 App / Docker，REST 默认 `http://127.0.0.1:17493`（地址从 capabilities 条目读，可用环境变量覆盖）；只连回环地址，不对外暴露。
-- 接口：`POST /generate`（profile_id + text + language + model_size + seed；可选 engine / instruct）→ `GET /audio/{id}`；OpenAI 兼容 `POST /v1/audio/speech` 也可直接走 `run tts --api openai`。以启动后本机 `/docs` 为准。
-- 采样率：`run tts` 用 ffmpeg 统一转 48kHz；ffmpeg 缺失时 WARN，由剪辑阶段统一。
+- 接口：`POST /generate`（profile_id + text + language + model_size + seed；可选 engine / instruct）→ `GET /audio/{id}`；OpenAI 兼容 `POST /v1/audio/speech` 也可直接走 `./studio/run tts --api openai`。以启动后本机 `/docs` 为准。
+- 采样率：`./studio/run tts` 用 ffmpeg 统一转 48kHz；ffmpeg 缺失时 WARN，由剪辑阶段统一。
 - 许可：代码 MIT，分发二进制含 GPL-3.0 组件；生成音频的商用范围以所用权重为准——**OmniVoice 权重 CC-BY-NC，禁止商用**；Qwen3-TTS / Chatterbox / LuxTTS 等可商用。
 - 安全：0.7 起收紧跨站与 DNS rebinding；走反向代理、局域网或 Docker 端口映射前先读官方 changelog。
 - 质量：中文用 Qwen3-TTS，先实测专名/数字/断句；不达标换 CosyVoice2 或换更大模型（6GB 显存优先 0.6B）。
 
-### 1.4 参考样本与 `run voice`
+### 1.4 参考样本与 `./studio/run voice`
 
 样本质量决定克隆上限：BGM、环境声、削波都会原样进入克隆结果，表现为"杂音"。
 
@@ -104,7 +104,7 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 - 声线卡 JSON 记录 `sample / sample_dur_s / sample_noise_floor_db / reference_text / authorized`；旧卡没有这些字段时门禁 SKIP。
 - 样本存 `assets/voices/samples/<id>.wav`（10s 约 1MB），属于参考资产；涉隐私可只留本机，团队协作时自行分发并在卡内更新路径。
 - Voicebox 0.7.x 的 `/generate` 是异步：`status` 走 `/generate/{id}/status`（SSE），音频走 `/audio/{id}`；适配器不再依赖 `/history`。
-- `run tts` 会为每段记录文本 sha256；改词后重跑自动重生成，`audio.text-hash` 校验文本与音频一致。
+- `./studio/run tts` 会为每段记录文本 sha256；改词后重跑自动重生成，`audio.text-hash` 校验文本与音频一致。
 
 ## 二、铁律：先声音后画面
 

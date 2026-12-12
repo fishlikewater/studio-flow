@@ -26,6 +26,8 @@
 
 ## 工具选择入口
 
+计划命令、三条路线与确认规则见 `docs/tool-plan.md`；本节只列候选来源与锁定位置。
+
 | 能力类型 | 候选来源 | 选择命令 | 锁定位置 |
 |---|---|---|---|
 | 画面/口型/出图（api / programmatic） | `providers.json` + 内置程序化列表 | `plan` / `pick` | `locks.toolchain.<capability>` |

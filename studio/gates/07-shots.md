@@ -4,7 +4,7 @@
 **交付物**：`shots/Sxx/`（`prompt.md` + `refs/` + `takes/`）
 **适用管线**：portrait、drama、talking、graphic、mv
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|
@@ -15,7 +15,7 @@
 | `shots.motion` | 【程序化】每镜 prompt 含"## 动效设计"，覆盖运镜/视差/动效字幕/转场/节奏中 ≥3 项；全片运动语言 ≥3 类 |
 | `shots.audio-brief` | 【native-av】每镜 prompt 含"声音"简报（音色/台词/语言） |
 | `shots.approved` | owner 已确认全部镜头方案；任一 prompt.md 改动后自动失效 |
-| `shots.precheck` | 【drama 专属】生成前：模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位（`run precheck`） |
+| `shots.precheck` | 【drama 专属】生成前：模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位（`./studio/run precheck`） |
 | `shots.acceptance` | 【drama 专属】每镜 prompt.md 含 `## 验收` 且 `结论：通过` |
 
 ## 人工签核

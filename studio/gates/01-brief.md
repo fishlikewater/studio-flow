@@ -3,7 +3,7 @@
 **目标**：把"想做什么"变成可验证的一页纸。所有管线的第一道工序。
 **交付物**：`brief.md`
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|
@@ -11,7 +11,7 @@
 | `brief.sections` | 含 `## 钩子`、`## 目标` 且内容非空 |
 | `brief.size` | 正文 100–1000 字 |
 | `brief.tool-plan` | 本集工具计划已确认 |
-| `brief.output` | 输出规格齐全合法（分辨率/比例/帧率，`run output` 可调） |
+| `brief.output` | 输出规格齐全合法（分辨率/比例/帧率，`./studio/run output` 可调） |
 | `brief.creative-confirmed` | 用户已确认创作方案（含输出规格），由 AI 在确认后 `approve` 落盘；brief.md 或规格改动后自动失效 |
 
 ## 工具计划（按创作类型选工具）

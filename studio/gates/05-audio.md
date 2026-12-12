@@ -4,7 +4,7 @@
 **交付物**：`audio.csv` + `audio/` 音频文件（`native-av` 模式下音频随画面生成）
 **适用管线**：portrait、drama、talking、graphic、montage、localize
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 | 说明 |
 |---|---|---|
@@ -17,7 +17,7 @@
 | `audio.voice-cards` | 每个 `voice_id` 有声线卡 | 与模式无关 |
 | `audio.voice-lock` | 声线卡有机器参数块时：`tool`/`language` 齐全；`voicebox` 必须有 `profile_id`；同集工具唯一且与 `locks.toolchain.tts` 一致；授权行非空 | 旧卡无 JSON 块则 SKIP |
 | `audio.voice-sample` | 卡内 `sample` 存在、3–30s；`sample_noise_floor_db` ≤ -42（有 BGM 会克隆出杂音） | 旧卡无 `sample` 字段则 SKIP |
-| `audio.text-hash` | `locks.tts.segments` 的文本 hash 与当前 `audio.csv` 一致 | 旧集无 hash 记录则 SKIP；改词后须重跑 `run tts` |
+| `audio.text-hash` | `locks.tts.segments` 的文本 hash 与当前 `audio.csv` 一致 | 旧集无 hash 记录则 SKIP；改词后须重跑 `./studio/run tts` |
 
 > `native-av` 模式：`audio.csv` 仍要填 `text`（台词稿）与 `dur_s`，`file` 可空；音色由声线卡指定。
 
@@ -33,7 +33,7 @@
 - 声线卡参数锁定，全集不换；工具与档案写入 `locks.tts` / `locks.toolchain.tts`。
 - 参考样本 5–15s、无 BGM、无削波；`audio.voice-sample` PASS（旧卡 SKIP）。
 - 声线卡记录音色/语速/情感/方言口音，同集不换。
-- 台词文本 hash 与音频一致；改词后已重跑 `run tts`（`audio.text-hash` PASS 或旧集 SKIP）。
+- 台词文本 hash 与音频一致；改词后已重跑 `./studio/run tts`（`audio.text-hash` PASS 或旧集 SKIP）。
 - 专有名词、数字读法核对；单段时长与分镜接近（±20%）。
 
 ## 常见失败
@@ -41,8 +41,8 @@
 - 先出画面再配音 → 口型与情绪脱节。
 - `native-av` 换了音色却没更新声线卡 → 跨镜音色漂。
 - 长文本整段合成导致吞字。
-- 参考样本带 BGM/环境声 → 克隆出杂音；用 `run voice --separate/--clean` 重做，`audio.voice-sample` 拦。
-- 改了台词直接 `check` → `audio.text-hash` 拦；重跑 `run tts` 自动重生成。
+- 参考样本带 BGM/环境声 → 克隆出杂音；用 `./studio/run voice --separate/--clean` 重做，`audio.voice-sample` 拦。
+- 改了台词直接 `check` → `audio.text-hash` 拦；重跑 `./studio/run tts` 自动重生成。
 - 多个 `voice_id` 混用不同 TTS 工具 → `audio.voice-lock` 拦。
 
 ## AI 可调用工具（先跑 `./studio/run env --capability tts`）
@@ -62,4 +62,4 @@
 ./studio/run mock <ep>                                      # 无服务时演练：生成 .mock.wav 占位
 ```
 
-`run voice` 的可选依赖：`--separate` 需要 demucs；`--rnnoise-model` 需要 `.rnnn` 模型；`--transcribe` 需要 Voicebox 已下载 whisper 模型。音色、语速、情感与 `profile_id` 写入声线卡；调用后写 `locks.tts` 与 `locks.toolchain.tts`。Voicebox 权重许可与 OmniVoice 非商用限制见 [audio-spec](../spec/audio-spec.md)。
+`./studio/run voice` 的可选依赖：`--separate` 需要 demucs；`--rnnoise-model` 需要 `.rnnn` 模型；`--transcribe` 需要 Voicebox 已下载 whisper 模型。音色、语速、情感与 `profile_id` 写入声线卡；调用后写 `locks.tts` 与 `locks.toolchain.tts`。Voicebox 权重许可与 OmniVoice 非商用限制见 [audio-spec](../spec/audio-spec.md)。

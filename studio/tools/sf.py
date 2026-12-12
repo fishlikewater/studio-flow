@@ -2660,7 +2660,7 @@ def cmd_voice(args) -> None:
         f"- 参数：engine={engine} / model={model} / language={lang} / seed={args.seed}",
         f"- 参考样本：{sample_rel}",
         f"- 授权：{auth}", "",
-        "## 机器参数（`run tts` 与 `audio.voice-lock` 读取）", "",
+        "## 机器参数（`./studio/run tts` 与 `audio.voice-lock` 读取）", "",
         "```json", json.dumps(meta, ensure_ascii=False), "```", "",
         "- 同集所有声线卡 tool 必须一致；换工具或档案需重跑音频并重新签核。", "",
     ]
@@ -2819,12 +2819,12 @@ def _agents_block() -> str:
     return f"""{STUDIO_MARKER_START}
 ## studio-flow 视频制作流程
 
-本项目使用 studio-flow 管理 AI 视频制作；完整守则见 `studio/AGENTS.md`。
+本项目使用 studio-flow 管理 AI 视频制作；完整守则见项目根 `AGENTS.md`。
 
 - 进度唯一事实源：`series/**/episodes/*/episode.json`，禁止手改 `status`。
 - 每道工序先 `./studio/run next <ep>` 看要点与下一步命令，再 `./studio/run guide <ep>` 看步骤。
-- 红线：先声音后画面；生成类走第三方 API 并用 `spend` 记账；发布勾 AIGC；真人声音需书面授权。
-- 配音：`plan` 锁 `tts`，`run tts` 逐句合成并记账；声线档案写声线卡机器参数块，同集不换。
+- 红线：先声音后画面；生成类走第三方 API 并用 `./studio/run spend` 记账；发布勾 AIGC；真人声音需书面授权。
+- 配音：`./studio/run plan` 锁 `tts`，`./studio/run tts` 逐句合成并记账；声线档案写声线卡机器参数块，同集不换。
 - 动效红线：分镜必须写 `motion`/`fx`/`transition`，程序化渲染的每镜 prompt 必须有"## 动效设计"；节奏与转场按 `studio/spec/motion-spec.md`。
 - 人机分工（硬性）：brief / script / shots 三处方案必须先让用户确认（对话中回复"确认"或选定方案即可），再由 AI 执行 `./studio/run approve <ep> <section> --note "用户于对话中确认"` 落盘；用户未确认前不得执行 approve、不得以 owner 名义签核。请求确认前原样呈现方案，风格/场景/声音等选择给 2–3 个选项让用户定。
 {STUDIO_MARKER_END}
@@ -2960,8 +2960,8 @@ def _install_host(target: Path, hid: str, cfg: dict, meta: dict, dry: bool,
             "- 进度以 `series/**/episodes/*/episode.json` 为准，禁止手改 `status`。\n"
             "- 每道工序：`./studio/run next <ep>` 看要点；`./studio/run guide <ep>` 看步骤；check/attest/advance 推进。\n"
             "- 人机分工：brief/script/shots 方案先让用户确认，再用 `approve` 落盘。\n"
-            "- 红线：先声音后画面；生成类走 API 且 `spend` 记账；发布勾 AIGC；真人声音需授权。\n"
-            "- 完整守则：`studio/AGENTS.md`。\n"
+            "- 红线：先声音后画面；生成类走 API 且 `./studio/run spend` 记账；发布勾 AIGC；真人声音需授权。\n"
+            "- 完整守则：项目根 `AGENTS.md`。\n"
         )
         actions.append(_write_if_changed(target / rp, content, dry))
         files.append(rp)

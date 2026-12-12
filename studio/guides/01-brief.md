@@ -56,7 +56,7 @@
 | 自动检查 | 人工签核 | 自查 |
 |---|---|---|
 | `brief.exists` `brief.sections` `brief.size` `brief.tool-plan` | `brief.attest-hook` | 钩子念出来能在 3 秒内说完吗？ |
-| `brief.creative-confirmed`（owner 已确认方案，`run approve`） | | 看完能复述一个信息点吗？ |
+| `brief.creative-confirmed`（owner 已确认方案，`./studio/run approve`） | | 看完能复述一个信息点吗？ |
 | | | 事实都有出处吗？ |
 
 ## 过关后

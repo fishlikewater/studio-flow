@@ -64,7 +64,7 @@ studio-flow init E:/你的视频项目    # 指定目录
 { "hooks": [ { "type": "command", "command": "sh studio/hosts/state.sh" } ] }
 ```
 
-不配置也不影响流程，AI 会主动 `run next`。
+不配置也不影响流程，AI 会主动 `./studio/run next`。
 
 ## 插件清单（宿主市场分发用）
 

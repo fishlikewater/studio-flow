@@ -4,7 +4,7 @@
 **交付物**：`music/` 或 `audio/` 下的音轨
 **适用管线**：mv
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 |
 |---|---|

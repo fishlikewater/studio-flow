@@ -3,7 +3,7 @@
 **目标**：定妆、场景、道具、声线、素材来源全部落卡——后续所有生成只引用资产。
 **交付物**：`assets/` 下的资产卡；外部素材为 `footage/` + `footage/sources.csv`
 
-## 自动检查（`run check`）
+## 自动检查（`./studio/run check`）
 
 | ID | 判据 | 适用 |
 |---|---|---|
@@ -13,7 +13,7 @@
 | `assets.footage-sources` | 每个素材文件都在 `sources.csv` 有记录（URL/作者/许可） | 用到外部素材的管线 |
 | `assets.footage-license` | 许可在白名单内、author/source_url 齐全、sha256 与文件一致 | 用到外部素材的管线 |
 
-许可白名单与台账字段见 [materials-spec](../spec/materials-spec.md)。b-roll 用 `run fetch` 检索，用户确认后 `--pick` 下载并自动登记。
+许可白名单与台账字段见 [materials-spec](../spec/materials-spec.md)。b-roll 用 `./studio/run fetch` 检索，用户确认后 `--pick` 下载并自动登记。
 
 ## 人工签核
 
@@ -47,4 +47,4 @@
 ./studio/run spend <ep> --capability image-gen --provider jimeng --credits 5 --note "定妆3张"
 ```
 
-密钥只走环境变量（`run env` 查看配置状态），不写进仓库；同集不中途换供应商。
+密钥只走环境变量（`./studio/run env` 查看配置状态），不写进仓库；同集不中途换供应商。
