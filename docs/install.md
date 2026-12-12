@@ -56,6 +56,16 @@ sf init E:/你的视频项目    # 指定目录
 - `series/_example` 只在 `--with-example` 时复制。
 - 每次安装写清单 `.studio-flow/install.json`（版本、宿主、投放文件）。换宿主机重装时加 `--prune`，会删除旧宿主专属文件（如 `.codex-plugin/`），共用目录（`.agents/skills`）检测后保留。
 
+## 升级已安装项目
+
+在项目目录执行（`--force` 覆盖 `studio/` 框架文件，`series/` 与 `assets/` 不受影响）：
+
+```bash
+sf init --force
+```
+
+不带 `--force` 时只更新技能、命令与 `AGENTS.md` 守则区块，`studio/` 保持旧版；检测到版本差异会输出 `[WARN]` 并提示加 `--force`。安装记录 `.studio-flow/install.json` 里 `version` 是最近一次执行版本，`frameworkVersion` 是 `studio/` 实际版本。
+
 ## 可选：会话状态注入
 
 `studio/hosts/state.sh`（Windows 用 `state.cmd`）打印 `./studio/run status` 输出，供宿主 SessionStart / UserPromptSubmit hook 注入。按各宿主 hook 配置为准，例如：

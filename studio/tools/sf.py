@@ -3025,8 +3025,21 @@ def cmd_install(args) -> None:
     actions: list = []
     files: list = []
 
-    if (target / "studio").exists() and not args.force:
+    rec_path = target / INSTALL_RECORD_DIR / INSTALL_RECORD_FILE
+    prev: dict = {}
+    if rec_path.exists():
+        try:
+            prev = json.loads(read_text(rec_path))
+        except (json.JSONDecodeError, OSError):
+            prev = {}
+
+    framework_skipped = (target / "studio").exists() and not args.force
+    if framework_skipped:
         actions.append("SKIP  studio/（已存在；--force 覆盖框架文件，不动 series/assets）")
+        prev_ver = prev.get("version")
+        if prev_ver and prev_ver != meta["version"]:
+            print(f"[WARN] 已安装 {prev_ver}，当前 {meta['version']}；"
+                  f"studio/ 仍是旧版，加 --force 升级框架（series/、assets/ 不受影响）")
     else:
         _copy_tree(ROOT / "studio", target / "studio", dry, actions,
                    "studio/（核心框架；installer 资产不投放）", ignore=_studio_ignore)
@@ -3064,6 +3077,8 @@ def cmd_install(args) -> None:
         rec_dir.mkdir(parents=True, exist_ok=True)
         record = {
             "version": meta["version"],
+            "frameworkVersion": prev.get("frameworkVersion", prev.get("version", meta["version"]))
+            if framework_skipped else meta["version"],
             "installedAt": datetime.now().isoformat(timespec="seconds"),
             "hosts": chosen,
             "hostFiles": files,

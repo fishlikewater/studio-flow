@@ -1,6 +1,6 @@
 {
   "name": "@fishlikewater/studio-flow",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "AI 视频制作流程：阶段池管线、双轨门禁、创作方案确认、程序化渲染与发布门禁；CLI 与多宿主插件安装器。",
   "license": "MIT",
   "repository": {

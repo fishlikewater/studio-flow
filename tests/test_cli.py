@@ -874,6 +874,41 @@ class ShotsPrecheckTests(unittest.TestCase):
         self.assertEqual(self.result()["status"], "FAIL")
 
 
+class InstalledProjectUpgradeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_init_warns_when_framework_outdated(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec_path = self.tmp / ".studio-flow" / "install.json"
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        rec["version"] = "0.0.1"
+        rec["frameworkVersion"] = "0.0.1"
+        rec_path.write_text(json.dumps(rec), encoding="utf-8")
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("[WARN]", r.stdout)
+        self.assertIn("--force", r.stdout)
+        rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
+        self.assertEqual(rec2["frameworkVersion"], "0.0.1")
+
+    def test_init_force_updates_framework_version(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec_path = self.tmp / ".studio-flow" / "install.json"
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        rec["version"] = "0.0.1"
+        rec["frameworkVersion"] = "0.0.1"
+        rec_path.write_text(json.dumps(rec), encoding="utf-8")
+        r = run(["init", str(self.tmp), "--host", "generic", "--force"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
+        current = json.loads((ROOT / "studio" / "plugins" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec2["frameworkVersion"], current["version"])
+
+
 class VersionUpgradeTests(unittest.TestCase):
     def test_version_outputs_current_version(self):
         r = run(["version"])
