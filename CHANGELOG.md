@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.0.6
 
 - 新增 `sync` 命令：按 `.studio-flow/install.json` 记录的宿主同步框架文件，保留 `series/`、`assets/`；`--dry-run` 只预览。`sf version` 新增 `--path`，读取项目安装记录并显示 `frameworkVersion`，落后时提示 `sf sync`。
 - 移除流程中的版权/授权/事实核验环节：删除 `studio/spec/materials-spec.md` 与 `studio/templates/sources.csv`；`fetch` 只负责检索、下载与记账，不再写来源台账。
