@@ -43,7 +43,7 @@ description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物
 | 工序 | 检查 | 签核 |
 |---|---|---|
 | board | `board.csv-exists` `board.header` `board.shot-duration` `board.motion` `board.duration-match`（drama 加 `board.lipsync-framing`） | `board.attest-boards` |
-| assets | `assets.cards` `assets.refs`（montage 为 `assets.footage-*`） | `assets.attest-consistency` / `assets.attest-footage` |
+| assets | `assets.cards` `assets.refs`（montage 为 `assets.footage-dir`） | `assets.attest-consistency` |
 
 ## 动效
 
@@ -53,9 +53,9 @@ description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物
 
 ## 外部素材
 
-- 用 `./studio/run fetch` 检索（Pexels/Pixabay/Openverse），候选先给用户确认，`--pick` 后才下载并自动写 `footage/sources.csv`。
-- 许可白名单、台账字段、b-roll 占比（≤1/3 镜头、同一素材 ≤3 镜）见 `studio/spec/materials-spec.md`。
-- `assets.footage-sources` / `assets.footage-license` 拦未登记、未知许可、hash 失配；发布前 `publish.footage-license` 复核。
+- 用 `./studio/run fetch` 检索（Pexels/Pixabay/Openverse），候选先给用户确认，`--pick` 后才下载到 `footage/`。
+- b-roll 占比：≤1/3 镜头、同一素材 ≤3 镜；风格与本集统一。
+- 手工放入的素材直接放 `footage/`，分镜/剪辑引用相对路径。
 
 ## 常见坑
 

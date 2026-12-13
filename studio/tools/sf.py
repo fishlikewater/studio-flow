@@ -61,7 +61,7 @@ VOICEBOX_ENGINES = {"qwen", "qwen_custom_voice", "qwen_voice_design", "luxtts",
 VOICEBOX_ENGINE_ALIASES = {"qwen3-tts": "qwen", "qwen-tts": "qwen", "qwen3tts": "qwen"}
 
 GUIDES = {
-    "brief": ("01-brief.md", "一页选题卡：钩子、受众、信息点、事实出处"),
+    "brief": ("01-brief.md", "一页选题卡：钩子、受众、信息点"),
     "script": ("02-script.md", "台词定稿，每句一镜 [Sxx]"),
     "board": ("03-board.md", "storyboard.csv 镜头表，单镜 ≤6 秒"),
     "assets": ("04-assets.md", "人物/场景/道具/声线卡 + 参考图"),
@@ -73,7 +73,7 @@ GUIDES = {
     "publish": ("10-publish.md", "发布物料 + 数据回填"),
 }
 ACTION = {
-    "brief": ["拆 3 条对标，找钩子与痛点", "写 3 秒钩子句", "定单集一个信息点并核事实"],
+    "brief": ["拆 3 条对标，找钩子与痛点", "写 3 秒钩子句", "定单集一个信息点"],
     "script": ["钩子句 → 主体 → 金句", "一句一镜，标 [Sxx]", "按 3.2 字/秒控时长"],
     "board": ["一句一镜，单镜 1–6 秒", "台词镜近景，运镜只写微动", "填资产 ID，然后 run scaffold"],
     "assets": ["先定妆三视图并锁定版本", "服化细节文字化（防漂关键）", "场景空镜 + 道具特写 + 声线试音"],
@@ -81,8 +81,8 @@ ACTION = {
     "music": ["定风格，一次生成 3–5 版", "裁到目标时长", "标副歌/重拍节点"],
     "shots": ["pick 锁定供应商", "用微动提示词逐镜生成", "抽卡记废片、抽检一致性、spend 记账"],
     "edit": ["台词与画面逐句对齐", "字幕校对 + 统一调色", "RIFE 插帧、响度 -14、导出 60fps"],
-    "review": ["找 3 人做冷启动测试", "复检崩坏镜头与合规四项", "写结论 pass 或 fail"],
-    "publish": ["封面/标题/话题/合集", "勾选 AIGC 标识并截图", "24 小时后回填数据"],
+    "review": ["找 3 人做冷启动测试", "复检崩坏镜头与验收记录", "写结论 pass 或 fail"],
+    "publish": ["封面/标题/话题/合集", "发布并截图留档", "24 小时后回填数据"],
 }
 SB_HEADER = ["shot_id", "dur_s", "character", "scene", "prop", "shot_type", "camera", "motion", "fx", "transition", "line", "audio_ref", "ref_images"]
 MOTION_STILL = {"", "固定", "无", "static"}
@@ -206,52 +206,12 @@ FOOTAGE_EXT = {".mp4", ".mov", ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".webp"
 USER_AGENT = "studio-flow/1.2 (+https://github.com/fishlikewater/studio-flow)"
 
 
-def license_ok(value: str) -> bool:
-    v = (value or "").strip().lower().replace("_", "-")
-    if not v:
-        return False
-    if "pexels" in v or "pixabay" in v or "public domain" in v or "cc0" in v:
-        return True
-    if "cc by" in v or "cc-by" in v:
-        if any(k in v for k in ("-nc", " nc", "noncommercial", "-nd", " nd", "noderiv")):
-            return False
-        return True
-    return False
-
-
 def footage_media(ep: EP) -> list[Path]:
     d = ep.dir / "footage"
     if not d.is_dir():
         return []
     return sorted(p for p in d.rglob("*")
                   if p.is_file() and p.suffix.lower() in FOOTAGE_EXT)
-
-
-def read_sources(ep: EP) -> list[dict]:
-    p = ep.dir / "footage" / "sources.csv"
-    if not p.exists():
-        return []
-    with p.open("r", encoding="utf-8-sig", newline="") as f:
-        return [row for row in csv.DictReader(f) if (row.get("file") or "").strip()]
-
-
-def footage_issues(ep: EP) -> tuple[list[Path], list[str], list[str], list[str]]:
-    """返回 (素材文件, 无台账, 许可/来源不全, hash 不符)。"""
-    files = footage_media(ep)
-    rows = read_sources(ep)
-    by_name = {(r.get("file") or "").replace("\\", "/").split("/")[-1]: r for r in rows}
-    missing = [f.name for f in files if f.name not in by_name]
-    bad = [r.get("file") or "?" for r in rows
-           if not license_ok(r.get("license"))
-           or not (r.get("source_url") or r.get("page_url") or "").strip()
-           or not (r.get("author") or "").strip()]
-    mismatched = []
-    for f in files:
-        r = by_name.get(f.name)
-        expect = (r.get("sha256") or "").strip().lower() if r else ""
-        if expect and _file_sha256(f).lower() != expect:
-            mismatched.append(f.name)
-    return files, missing, bad, mismatched
 
 
 def _stock_get(url: str, headers: dict | None = None) -> dict:
@@ -346,8 +306,6 @@ def _search_openverse(cap: str, query: str, count: int) -> list[dict]:
     for r in data.get("results") or []:
         lic = " ".join(x for x in ("CC", (r.get("license") or "").upper(),
                                    r.get("license_version") or "") if x).strip()
-        if not license_ok(lic):
-            continue
         ext = Path(urllib.parse.urlparse(r.get("url") or "").path).suffix or ".jpg"
         out.append({
             "provider": "openverse", "kind": "image", "id": str(r.get("id")),
@@ -377,7 +335,7 @@ def stock_search(provider: str, cap: str, query: str, count: int) -> list[dict]:
     fn = STOCK_SEARCH.get(provider)
     if not fn:
         sys.exit(f"[FAIL] 不支持的供应商 {provider}；可选：{', '.join(STOCK_SEARCH)}"
-                 "（OpenMontage 请先用它下载到 footage/，再补 sources.csv）")
+                 "（OpenMontage 请先用它下载到 footage/）")
     env_name = STOCK_KEYS.get(provider)
     key = os.environ.get(env_name, "").strip() if env_name else ""
     if env_name and not key:
@@ -399,19 +357,6 @@ def _download(url: str, dest: Path) -> tuple[str, int]:
             h.update(chunk)
             size += len(chunk)
     return h.hexdigest(), size
-
-
-def _append_source(ep: EP, row: dict) -> None:
-    p = ep.dir / "footage" / "sources.csv"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    header = ["file", "kind", "provider", "title", "page_url", "download_url",
-              "author", "license", "license_url", "downloaded_at", "sha256", "query", "notes"]
-    new = not p.exists()
-    with p.open("a", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=header)
-        if new:
-            w.writeheader()
-        w.writerow({k: row.get(k, "") for k in header})
 
 
 def approval_digest(ep: EP, section: str) -> str | None:
@@ -540,15 +485,6 @@ def voice_card_params(path: Path) -> dict | None:
         return data if isinstance(data, dict) else None
     except Exception:
         return None
-
-
-def voice_card_authorization(text: str) -> str | None:
-    """声线卡「- 授权：…」行的值；没有该行返回 None。"""
-    for line in text.splitlines():
-        m = re.match(r"\s*[-*]?\s*授权[^:：]*[:：]\s*(.*)$", line)
-        if m:
-            return m.group(1).strip()
-    return None
 
 
 def _http_json(url: str, payload: dict | None = None, timeout: float = 180.0) -> dict:
@@ -808,27 +744,6 @@ def checks_assets(ep: EP) -> list[dict]:
         else:
             out.append(result("assets.refs", None, "无分镜表，跳过引用检查"))
 
-    if pid == "montage" or files:
-        _, missing_rows, bad_lic, mismatched = footage_issues(ep)
-        sources_ok = bool(files) and not missing_rows
-        if sources_ok:
-            msg = f"sources.csv 覆盖 {len(files)} 个素材"
-        elif not files:
-            msg = "footage/ 无素材，sources.csv 无从核对"
-        else:
-            msg = f"未登记来源/许可：{missing_rows[:8]}（用 run fetch 下载会自动登记）"
-        out.append(result("assets.footage-sources", sources_ok, msg))
-        lic_ok = bool(files) and not bad_lic and not mismatched
-        det = []
-        if bad_lic:
-            det.append(f"许可/作者/来源缺失：{bad_lic[:8]}")
-        if mismatched:
-            det.append(f"hash 与台账不符：{mismatched[:5]}")
-        out.append(result("assets.footage-license", lic_ok,
-                          "素材许可白名单内、hash 一致" if lic_ok
-                          else ("；".join(det) if det else "无素材可核")))
-    else:
-        out.append(result("assets.footage-sources", None, "未使用外部素材；需要 b-roll 用 run fetch"))
     return out
 
 
@@ -841,9 +756,6 @@ def _audio_voice_lock(ep: EP, voice_ids: list[str]) -> dict:
         path = ASSETS / "voices" / f"{vid}.md"
         if not path.is_file():
             continue
-        auth = voice_card_authorization(read_text(path))
-        if auth is None or not auth:
-            problems.append(f"{vid} 缺授权说明")
         cp = voice_card_params(path)
         if cp is None:
             no_params.append(vid)
@@ -1278,18 +1190,15 @@ def checks_publish(ep: EP) -> list[dict]:
     topics = pub.get("topics") or []
     cover = pub.get("cover")
     cover_ok = bool(cover) and ((ep.dir / cover).exists() or (ROOT / cover).exists())
-    ok = bool(pub.get("title")) and len(topics) >= 2 and pub.get("aigc") is True and cover_ok
+    ok = bool(pub.get("title")) and len(topics) >= 2 and cover_ok
     det = []
     if not pub.get("title"):
         det.append("缺 title")
     if len(topics) < 2:
         det.append(f"话题 {len(topics)}<2")
-    if pub.get("aigc") is not True:
-        det.append("aigc 未置 true")
     if not cover_ok:
         det.append("cover 文件不存在")
     out.append(result("publish.fields", ok, "发布字段齐全" if ok else "；".join(det)))
-    out.append(result("publish.music", bool(pub.get("music")), "音乐来源已记录" if pub.get("music") else "缺音乐来源"))
     export = find_export(ep)
     export_ok = (export is not None and ".mock." not in export.name
                  and export.stat().st_size > 100_000)
@@ -1298,18 +1207,6 @@ def checks_publish(ep: EP) -> list[dict]:
     mocks = sorted({p.name for p in ep.dir.rglob("*") if p.is_file() and ".mock." in p.name})
     out.append(result("publish.mock-assets", not mocks,
                       "无演练占位文件" if not mocks else f"存在演练占位，替换后删除：{mocks[:5]}"))
-    files, missing_rows, bad_lic, mismatched = footage_issues(ep)
-    if files:
-        lic_ok = not missing_rows and not bad_lic and not mismatched
-        det = []
-        if missing_rows:
-            det.append(f"未登记：{missing_rows[:8]}")
-        if bad_lic:
-            det.append(f"许可/作者/来源缺失：{bad_lic[:8]}")
-        if mismatched:
-            det.append(f"hash 不符：{mismatched[:5]}")
-        out.append(result("publish.footage-license", lic_ok,
-                          "素材许可与台账齐全" if lic_ok else "；".join(det)))
     return out
 
 
@@ -1573,7 +1470,7 @@ def cmd_new(args) -> None:
         "locks": {"image_model": None, "video_model": None, "tts": None, "lipsync": None,
                   "editor": None, "seed": None, "asset_versions": {}, "toolchain": {}},
         "attestations": {}, "approvals": {},
-        "publish": {"title": None, "topics": [], "aigc": False, "cover": None, "music": None},
+        "publish": {"title": None, "topics": [], "cover": None},
         "metrics": {"takes_total": 0, "credits": 0, "minutes": 0, "review_rejections": 0,
                     "views_24h": None, "retention_3s": None, "retention_5s": None, "like_rate": None},
     }
@@ -1879,7 +1776,7 @@ def plan_candidates(cap: str) -> list[dict]:
     if cap == "render":
         out = [
             {"route": "local", "tool": "ffmpeg", "name": "FFmpeg", "note": "稳定、AI 可直接调用"},
-            {"route": "programmatic", "tool": "remotion", "name": "Remotion", "note": "React 时间线；源码可得、商用需授权"},
+            {"route": "programmatic", "tool": "remotion", "name": "Remotion", "note": "React 时间线"},
             {"route": "programmatic", "tool": "hyperframes", "name": "HyperFrames", "note": "HTML 动画逐帧渲染 MP4"},
             {"route": "programmatic", "tool": "three", "name": "Three.js + 截帧", "note": "3D/视差/粒子"},
         ]
@@ -2071,7 +1968,6 @@ def cmd_fetch(args) -> None:
         print(f"[{i}] {spec}{dur}  {c['license']}  by {c['author'] or '?'}")
         print(f"    页面：{c['page_url']}")
         print(f"    文件：{c['download_url']}")
-    print(f"许可白名单：Pexels / Pixabay / CC0 / CC BY / CC BY-SA / Public Domain")
 
     if not args.pick:
         print("先给用户看清单；用户确认后执行：run fetch <ep> ... --pick 1,3")
@@ -2084,45 +1980,29 @@ def cmd_fetch(args) -> None:
     if bad_picks:
         sys.exit(f"[FAIL] 序号越界：{bad_picks}（共 {len(cands)} 条）")
 
-    existing = {(r.get("file") or "").replace("\\", "/").split("/")[-1] for r in read_sources(ep)}
     downloaded = 0
     for i in picks:
         c = cands[i - 1]
-        if not license_ok(c["license"]):
-            sys.exit(f"[FAIL] 第 {i} 条许可不在白名单：{c['license']}（按 materials-spec 拒绝）")
         ext = c.get("ext") or ".mp4"
         name = f"{c['provider']}-{c['id']}{ext}"
         dest = ep.dir / "footage" / name
+        if dest.exists():
+            print(f"[SKIP] {name} 已存在")
+            continue
         try:
-            if dest.exists():
-                digest = _file_sha256(dest)
-                size = dest.stat().st_size
-            else:
-                digest, size = _download(c["download_url"], dest)
+            digest, size = _download(c["download_url"], dest)
         except urllib.error.URLError as e:
             print(f"[FAIL] 第 {i} 条下载失败：{e}")
             continue
-        if dest.name in existing:
-            print(f"[SKIP] {name} 已在 sources.csv 中")
-            continue
-        _append_source(ep, {
-            "file": f"footage/{name}", "kind": c["kind"], "provider": c["provider"],
-            "title": c.get("title"), "page_url": c.get("page_url"),
-            "download_url": c.get("download_url"), "author": c.get("author"),
-            "license": c.get("license"), "license_url": c.get("license_url"),
-            "downloaded_at": today(), "sha256": digest, "query": query,
-            "notes": f"{c.get('width')}x{c.get('height')}",
-        })
         ep.data.setdefault("tool_calls", []).append({
             "at": today(), "capability": cap, "provider": c["provider"],
             "model": None, "credits": 0, "note": f"素材下载 {name}（{query}）",
         })
-        existing.add(name)
         downloaded += 1
         print(f"[OK] {name}  {size // 1024} KB  sha256:{digest[:12]}")
     if downloaded:
         ep.save()
-    print("已写 footage/sources.csv（许可/作者/来源/hash）；素材原片不入库；分镜与剪辑引用相对路径。")
+    print("已下载到 footage/；素材原片不入库；分镜与剪辑引用相对路径。")
 
 
 def _text_sha(text: str) -> str:
@@ -2569,9 +2449,6 @@ def cmd_voice(args) -> None:
     vid = (args.id or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", vid):
         sys.exit("[FAIL] --id 只允许字母/数字/下划线/连字符，如 voice-narrator")
-    auth = (args.authorization or "").strip()
-    if not auth:
-        sys.exit("[FAIL] 真人克隆必须填写 --authorization（授权人/日期/范围；本人声线可写「本人」）")
     src = Path(args.sample).expanduser()
     if not src.is_file():
         sys.exit(f"[FAIL] 样本不存在：{args.sample}")
@@ -2636,7 +2513,7 @@ def cmd_voice(args) -> None:
     try:
         prof = _http_json(f"{base}/profiles", {
             "name": args.name or vid, "language": lang, "voice_type": "cloned",
-            "description": f"studio-flow {vid}; authorization: {auth}",
+            "description": f"studio-flow {vid}",
         }, timeout=60)
         pid = str(prof.get("id") or "")
         if not pid:
@@ -2650,16 +2527,15 @@ def cmd_voice(args) -> None:
             "language": lang, "seed": args.seed, "sample": sample_rel,
             "sample_dur_s": round(dur, 2) if dur else None,
             "sample_noise_floor_db": round(nf, 1) if nf is not None else None,
-            "reference_text": ref, "authorized": auth}
+            "reference_text": ref}
     if args.instruct:
         meta["instruct"] = args.instruct
     lines = [
         f"# 声线卡：{vid}", "",
-        f"- 来源：{src.name}（{auth}）",
+        f"- 来源：{src.name}",
         "- 克隆工具：Voicebox",
         f"- 参数：engine={engine} / model={model} / language={lang} / seed={args.seed}",
-        f"- 参考样本：{sample_rel}",
-        f"- 授权：{auth}", "",
+        f"- 参考样本：{sample_rel}", "",
         "## 机器参数（`./studio/run tts` 与 `audio.voice-lock` 读取）", "",
         "```json", json.dumps(meta, ensure_ascii=False), "```", "",
         "- 同集所有声线卡 tool 必须一致；换工具或档案需重跑音频并重新签核。", "",
@@ -2717,7 +2593,7 @@ def cmd_migrate(args) -> None:
             metrics[key] = 0
             changed.append(f"metrics.{key}")
     pub = d.setdefault("publish", {})
-    for key, value in {"title": None, "topics": [], "aigc": False, "cover": None, "music": None}.items():
+    for key, value in {"title": None, "topics": [], "cover": None}.items():
         if key not in pub:
             pub[key] = value
             changed.append(f"publish.{key}")
@@ -2823,7 +2699,7 @@ def _agents_block() -> str:
 
 - 进度唯一事实源：`series/**/episodes/*/episode.json`，禁止手改 `status`。
 - 每道工序先 `./studio/run next <ep>` 看要点与下一步命令，再 `./studio/run guide <ep>` 看步骤。
-- 红线：先声音后画面；生成类走第三方 API 并用 `./studio/run spend` 记账；发布勾 AIGC；真人声音需书面授权。
+- 红线：先声音后画面；生成类走第三方 API 并用 `./studio/run spend` 记账。
 - 配音：`./studio/run plan` 锁 `tts`，`./studio/run tts` 逐句合成并记账；声线档案写声线卡机器参数块，同集不换。
 - 动效红线：分镜必须写 `motion`/`fx`/`transition`，程序化渲染的每镜 prompt 必须有"## 动效设计"；节奏与转场按 `studio/spec/motion-spec.md`。
 - 人机分工（硬性）：brief / script / shots 三处方案必须先让用户确认（对话中回复"确认"或选定方案即可），再由 AI 执行 `./studio/run approve <ep> <section> --note "用户于对话中确认"` 落盘；用户未确认前不得执行 approve、不得以 owner 名义签核。请求确认前原样呈现方案，风格/场景/声音等选择给 2–3 个选项让用户定。
@@ -2960,7 +2836,7 @@ def _install_host(target: Path, hid: str, cfg: dict, meta: dict, dry: bool,
             "- 进度以 `series/**/episodes/*/episode.json` 为准，禁止手改 `status`。\n"
             "- 每道工序：`./studio/run next <ep>` 看要点；`./studio/run guide <ep>` 看步骤；check/attest/advance 推进。\n"
             "- 人机分工：brief/script/shots 方案先让用户确认，再用 `approve` 落盘。\n"
-            "- 红线：先声音后画面；生成类走 API 且 `./studio/run spend` 记账；发布勾 AIGC；真人声音需授权。\n"
+            "- 红线：先声音后画面；生成类走 API 且 `./studio/run spend` 记账。\n"
             "- 完整守则：项目根 `AGENTS.md`。\n"
         )
         actions.append(_write_if_changed(target / rp, content, dry))
@@ -3236,7 +3112,7 @@ def build_parser() -> argparse.ArgumentParser:
     cl.add_argument("--json", action="store_true")
     cl.set_defaults(func=cmd_calls)
 
-    fe = sub.add_parser("fetch", help="检索免费素材库（Pexels/Pixabay/Openverse），选定后下载并写 sources.csv")
+    fe = sub.add_parser("fetch", help="检索免费素材库（Pexels/Pixabay/Openverse）并下载到 footage/")
     fe.add_argument("episode")
     fe.add_argument("--capability", choices=["stock-video", "stock-image"], default="stock-video")
     fe.add_argument("--query", required=True, help="主体 + 场景 + 画面特征，如「老宅 门槛 特写」")
@@ -3275,7 +3151,6 @@ def build_parser() -> argparse.ArgumentParser:
     vo.add_argument("--id", required=True, help="声线 id，如 voice-narrator")
     vo.add_argument("--name", default=None, help="Voicebox 里的显示名，默认同 --id")
     vo.add_argument("--sample", required=True, help="参考音频（建议 5–15s 干净人声）")
-    vo.add_argument("--authorization", required=True, help="授权人/日期/范围；本人声线可写「本人」")
     vo.add_argument("--reference-text", default=None,
                     help="样本逐字稿；以 @ 开头按 UTF-8 文本文件读取")
     vo.add_argument("--transcribe", action="store_true", help="用 Voicebox Whisper 自动转写样本")

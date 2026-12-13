@@ -142,10 +142,10 @@
     "stock-video": {
       "description": "免费/商用素材库视频检索与下载（b-roll、混剪主素材）",
       "stages": ["assets", "shots", "edit"],
-      "preferred": {"id": "pexels", "tool": "Pexels API", "repo": "pexels.com", "interface": "http", "license": "Pexels License", "local": "api", "note": "免费商用；需 PEXELS_API_KEY，下载自动写 sources.csv", "probe": {"cmd": "{python} -c \"import os,sys;sys.exit(0 if os.environ.get('PEXELS_API_KEY') else 1)\"", "hint": "设置 PEXELS_API_KEY（只走环境变量）"}},
+      "preferred": {"id": "pexels", "tool": "Pexels API", "repo": "pexels.com", "interface": "http", "license": "Pexels License", "local": "api", "note": "免费商用；需 PEXELS_API_KEY", "probe": {"cmd": "{python} -c \"import os,sys;sys.exit(0 if os.environ.get('PEXELS_API_KEY') else 1)\"", "hint": "设置 PEXELS_API_KEY（只走环境变量）"}},
       "alternatives": [
         {"id": "pixabay", "tool": "Pixabay API", "repo": "pixabay.com", "interface": "http", "license": "Pixabay License", "local": "api", "probe": {"cmd": "{python} -c \"import os,sys;sys.exit(0 if os.environ.get('PIXABAY_API_KEY') else 1)\"", "hint": "设置 PIXABAY_API_KEY（只走环境变量）"}},
-        {"id": "openmontage", "tool": "OpenMontage", "repo": "第三方", "interface": "cli/http", "license": "以安装版本为准", "local": "api", "note": "检索/剪辑辅助；下载后放 footage/ 并补 sources.csv"}
+        {"id": "openmontage", "tool": "OpenMontage", "repo": "第三方", "interface": "cli/http", "license": "以安装版本为准", "local": "api", "note": "检索/剪辑辅助；下载后放 footage/"}
       ],
       "probe": null
     },

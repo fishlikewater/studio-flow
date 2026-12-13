@@ -15,8 +15,6 @@ const must = [
   "studio/plugins/manifest.json",
   "studio/plugins/commands/studio-next.md",
   "studio/spec/motion-spec.md",
-  "studio/spec/materials-spec.md",
-  "studio/templates/sources.csv",
   "studio/render-kit/src/MotionCamera.tsx",
   "studio/skills/studio-flow/SKILL.md",
   "studio/skills/studio-planning/SKILL.md",

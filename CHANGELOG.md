@@ -1,5 +1,12 @@
 # 更新日志
 
+## 未发布
+
+- 移除流程中的版权/授权/事实核验环节：删除 `studio/spec/materials-spec.md` 与 `studio/templates/sources.csv`；`fetch` 只负责检索、下载与记账，不再写来源台账。
+- 删除门禁 `assets.footage-sources`、`assets.footage-license`、`publish.footage-license`、`publish.music`、`publish.aigc`、`script.attest-facts`、`publish.attest-platform`、`assets.attest-footage`；`audio.voice-lock` 不再要求授权行。
+- `publish` 字段精简为 `title` / `topics` / `cover`；`voice` 命令移除 `--authorization`。
+- 规范、引导、技能、示例集与打包白名单同步清理相关条目。
+
 ## 0.0.5
 
 - 已安装项目升级：`sf init --force` 覆盖 `studio/` 框架文件（保留 `series/`、`assets/`）；不带 `--force` 时若检测到版本差异会输出 `[WARN]` 提示，`install.json` 新增 `frameworkVersion` 记录 `studio/` 实际版本。

@@ -5,14 +5,26 @@
   "stages": ["brief", "script", "audio", "edit", "review", "publish"],
   "default_duration_s": 60,
   "required_assets": ["voice"],
-  "audio_modes": {"default": "voiceover", "allowed": ["voiceover", "source-audio"]},
+  "audio_modes": {
+    "default": "voiceover",
+    "allowed": ["voiceover", "source-audio"]
+  },
   "attest": {
-    "brief": ["brief.attest-hook"],
-    "script": ["script.attest-translation"],
-    "audio": ["audio.attest-audio"],
-    "edit": ["edit.attest-finish"],
-    "review": ["review.attest-cold-start"],
-    "publish": ["publish.attest-platform"]
+    "brief": [
+      "brief.attest-hook"
+    ],
+    "script": [
+      "script.attest-translation"
+    ],
+    "audio": [
+      "audio.attest-audio"
+    ],
+    "edit": [
+      "edit.attest-finish"
+    ],
+    "review": [
+      "review.attest-cold-start"
+    ]
   },
   "extra_checks": {}
 }

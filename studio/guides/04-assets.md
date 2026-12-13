@@ -16,18 +16,17 @@
 5. **道具特写**：手部戏多的道具必须建卡，写材质与磨损细节。
 6. **建风格预设**：系列固定一张 `style-*` 卡（画幅、题材质感、镜头、胶片/调色、光线、景深），全系列复用；模板见 `studio/templates/style-card.md`。
 7. **反推提示词**：从满意的参考图反推出稳定描述（图 → 文），写进人物卡/场景卡，作为后续生图基线。
-8. **声线试音**：用 `./studio/run voice <ep> --id voice-narrator --sample ref.wav --authorization "本人" --transcribe --separate --clean` 一步完成样本清洗、建 Voicebox 档案、上传样本与写卡；噪声底 > -42 dB 会被拦，先加 `--separate`（demucs）或 `--clean`。已有卡要重做加 `--force`。
+8. **声线试音**：用 `./studio/run voice <ep> --id voice-narrator --sample ref.wav --transcribe --separate --clean` 一步完成样本清洗、建 Voicebox 档案、上传样本与写卡；噪声底 > -42 dB 会被拦，先加 `--separate`（demucs）或 `--clean`。已有卡要重做加 `--force`。
 9. **锁定参数**：模型、seed 写进 `episode.json.locks`。
 
 ## 外部素材（montage 主素材 / 其他管线 b-roll）
 
-1. **检索**：`./studio/run fetch <ep> --capability stock-video --query "old courtyard threshold" --max 8`（只列候选：尺寸/时长/许可/作者/来源）。
+1. **检索**：`./studio/run fetch <ep> --capability stock-video --query "old courtyard threshold" --max 8`（只列候选：尺寸/时长/来源）。
 2. **给用户选**：把候选清单原样呈现，用户确认要哪几条（和 brief/script 一样，确认后才下载）。
-3. **下载登记**：`./studio/run fetch <ep> ... --pick 1,3`，自动写入 `footage/sources.csv`（URL/作者/许可/hash）并记 `tool_calls`。
-4. **核对**：`./studio/run check <ep>`，`assets.footage-sources` 与 `assets.footage-license` 必须 PASS；手工放入的素材自己补 `sources.csv`。
-5. **使用**：分镜/剪辑引用相对路径；b-roll 不超过总镜头 1/3，同一素材不超过 3 镜，画面不得与旁白事实冲突。
+3. **下载**：`./studio/run fetch <ep> ... --pick 1,3`，下载到 `footage/` 并记 `tool_calls`。
+4. **使用**：分镜/剪辑引用相对路径；b-roll 不超过总镜头 1/3，同一素材不超过 3 镜，画面不得与旁白内容冲突。
 
-密钥（`PEXELS_API_KEY` / `PIXABAY_API_KEY`）只走环境变量；Openverse 免密钥但只有图片。OpenMontage 可作检索/下载入口，产物放进 `footage/` 并补台账即可，流程不依赖它。许可白名单见 [materials-spec](../spec/materials-spec.md)。
+密钥（`PEXELS_API_KEY` / `PIXABAY_API_KEY`）只走环境变量；Openverse 免密钥但只有图片。OpenMontage 可作检索/下载入口，产物放进 `footage/` 即可，流程不依赖它。
 
 ## 合格示例（人物卡片段）
 
@@ -54,8 +53,8 @@
 | 自动检查 | 人工签核 | 自查 |
 |---|---|---|
 | `assets.cards`（各类型至少 1 卡） | `assets.attest-consistency` | 三视图是同一人吗？ |
-| `assets.refs`（分镜引用的卡存在） | montage：`assets.attest-footage` | 服化细节写全了吗？ |
-| `assets.footage-sources` / `assets.footage-license`（有外部素材时） | | 基准图不带人物吗？素材许可与作者查得到吗？ |
+| `assets.refs`（分镜引用的卡存在） | | 服化细节写全了吗？ |
+| `assets.footage-dir`（montage） | | 基准图不带人物吗？ |
 
 ## 过关后
 

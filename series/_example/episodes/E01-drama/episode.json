@@ -21,7 +21,6 @@
       "brief.attest-hook"
     ],
     "script": [
-      "script.attest-facts",
       "script.attest-dialogue"
     ],
     "board": [
@@ -43,9 +42,6 @@
     ],
     "review": [
       "review.attest-cold-start"
-    ],
-    "publish": [
-      "publish.attest-platform"
     ]
   },
   "extra_checks": {
@@ -91,11 +87,6 @@
       "at": "2026-12-10",
       "note": "开篇对峙悬念"
     },
-    "script.attest-facts": {
-      "by": "owner",
-      "at": "2026-12-10",
-      "note": "示例"
-    },
     "script.attest-dialogue": {
       "by": "owner",
       "at": "2026-12-10",
@@ -105,9 +96,7 @@
   "publish": {
     "title": null,
     "topics": [],
-    "aigc": false,
-    "cover": null,
-    "music": null
+    "cover": null
   },
   "metrics": {
     "takes_total": 0,

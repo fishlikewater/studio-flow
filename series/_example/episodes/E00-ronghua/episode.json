@@ -20,9 +20,6 @@
     "brief": [
       "brief.attest-hook"
     ],
-    "script": [
-      "script.attest-facts"
-    ],
     "board": [
       "board.attest-boards"
     ],
@@ -40,9 +37,6 @@
     ],
     "review": [
       "review.attest-cold-start"
-    ],
-    "publish": [
-      "publish.attest-platform"
     ]
   },
   "extra_checks": {},
@@ -100,11 +94,6 @@
       "at": "2026-12-10",
       "note": "钩子：枯枝开花，3秒悬念"
     },
-    "script.attest-facts": {
-      "by": "owner",
-      "at": "2026-12-10",
-      "note": "绒花名称/技艺按公开资料核对，传承人数待复核"
-    },
     "board.attest-boards": {
       "by": "owner",
       "at": "2026-12-10",
@@ -129,9 +118,7 @@
   "publish": {
     "title": null,
     "topics": [],
-    "aigc": false,
-    "cover": null,
-    "music": null
+    "cover": null
   },
   "metrics": {
     "takes_total": 0,

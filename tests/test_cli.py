@@ -322,7 +322,7 @@ class StudioFlowTests(unittest.TestCase):
             "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
             "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
         card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
-                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "- 参考样本：assets/voices/samples/test.wav\n\n"
                 "```json\n"
                 '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
                 '"model":"0.6B","language":"zh","seed":7,"instruct":"温柔克制，语速 0.95"}\n'
@@ -364,7 +364,7 @@ class StudioFlowTests(unittest.TestCase):
             "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
             "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
         card = ("# 声线卡\n- 来源：测试\n- 克隆工具：OpenAI 兼容\n- 参数：测试\n"
-                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "- 参考样本：assets/voices/samples/test.wav\n\n"
                 "```json\n"
                 '{"tool":"openai-compatible","profile_id":"voice-7","model":"tts-1","language":"zh"}\n'
                 "```\n")
@@ -430,7 +430,7 @@ class StudioFlowTests(unittest.TestCase):
         header = "seg_id,shot_id,speaker,voice_id,text,file,dur_s\n"
         audio_csv.write_text(header + "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
         card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
-                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "- 参考样本：assets/voices/samples/test.wav\n\n"
                 "```json\n"
                 '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
                 '"model":"0.6B","language":"zh","seed":7}\n'
@@ -469,7 +469,7 @@ class StudioFlowTests(unittest.TestCase):
             "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
         write_wav(self.tmp / ep / "audio" / "A01.wav", seconds=1.0)
         card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
-                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "- 参考样本：assets/voices/samples/test.wav\n\n"
                 "```json\n"
                 '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
                 '"model":"0.6B","language":"zh","seed":7}\n'
@@ -502,14 +502,13 @@ class StudioFlowTests(unittest.TestCase):
         stub = VoiceboxStub()
         with stub as base:
             r = self.sf("voice", ep, "--id", "voice-test", "--sample", str(sample),
-                        "--authorization", "本人", "--reference-text", "你好世界",
+                        "--reference-text", "你好世界",
                         "--base-url", base)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertEqual(stub.profiles[0]["voice_type"], "cloned")
             self.assertEqual(stub.samples[0]["reference_text"], "你好世界")
         card = self.tmp / "assets" / "voices" / "voice-test.md"
         text = card.read_text(encoding="utf-8")
-        self.assertIn("- 授权：本人", text)
         m = re.search(r"```json\s*(.*?)```", text, re.S)
         machine = json.loads(m.group(1))
         self.assertEqual(machine["profile_id"], "p-new")
@@ -517,22 +516,6 @@ class StudioFlowTests(unittest.TestCase):
         self.assertTrue((self.tmp / "assets" / "voices" / "samples" / "voice-test.wav").is_file())
         data = json.loads(meta.read_text(encoding="utf-8"))
         self.assertTrue(any("voice-create" in c.get("note", "") for c in data["tool_calls"]))
-
-    def test_voice_requires_authorization(self):
-        self.install()
-        ep = "series/测试/episodes/V2"
-        self.sf("new", "--series", "测试", "--id", "V2", "--title", "声线",
-                "--pipeline", "graphic", "--duration", "30")
-        meta = self.tmp / ep / "episode.json"
-        data = json.loads(meta.read_text(encoding="utf-8"))
-        data["status"] = "assets"
-        meta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        sample = self.tmp / "ref2.wav"
-        write_wav(sample, seconds=6.0)
-        r = self.sf("voice", ep, "--id", "voice-test", "--sample", str(sample),
-                    "--authorization", "", "--reference-text", "你好世界")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("授权", r.stdout + r.stderr)
 
     def test_audio_voice_sample_gate_flags_background(self):
         self.install()
@@ -548,7 +531,7 @@ class StudioFlowTests(unittest.TestCase):
             "A01,S01,旁白,voice-test,你好世界,,\n", encoding="utf-8")
         write_wav(self.tmp / "assets" / "voices" / "samples" / "test.wav", seconds=6.0)
         card = ("# 声线卡\n- 来源：测试\n- 克隆工具：Voicebox\n- 参数：测试\n"
-                "- 参考样本：assets/voices/samples/test.wav\n- 授权：测试用，非真人\n\n"
+                "- 参考样本：assets/voices/samples/test.wav\n\n"
                 "```json\n"
                 '{"tool":"voicebox","profile_id":"p-test","engine":"qwen",'
                 '"model":"0.6B","language":"zh","seed":7,'
@@ -581,7 +564,6 @@ class StudioFlowTests(unittest.TestCase):
         self.assertEqual(data["tool_calls"], [])
         self.assertIn("tts", data["locks"])
         self.assertEqual(data["required_assets"], ["voice", "style"])
-        self.assertFalse(data["publish"]["aigc"])
 
 
 class BoardMotionTests(unittest.TestCase):
@@ -630,38 +612,6 @@ class BoardMotionTests(unittest.TestCase):
     def test_all_still_rejected(self):
         self.assertEqual(self.sf.board_motion(self.rows(6, fixed=True))["status"], "FAIL")
 
-    def test_material_license_whitelist(self):
-        for ok in ("Pexels License", "Pixabay License", "CC BY-SA 4.0", "CC0", "Public Domain"):
-            self.assertTrue(self.sf.license_ok(ok), ok)
-        for bad in ("", "All Rights Reserved", "未知来源", "CC BY-NC 4.0", "CC BY-ND 4.0"):
-            self.assertFalse(self.sf.license_ok(bad), bad)
-
-    def test_footage_issues(self):
-        import hashlib
-        from types import SimpleNamespace
-
-        root = Path(tempfile.mkdtemp(prefix="sf-footage-"))
-        self.addCleanup(shutil.rmtree, root, True)
-        footage = root / "footage"
-        footage.mkdir()
-        payload = b"fake-mp4"
-        (footage / "pexels-1.mp4").write_bytes(payload)
-        digest = hashlib.sha256(payload).hexdigest()
-        header = ("file,kind,provider,title,page_url,download_url,author,license,"
-                  "license_url,downloaded_at,sha256,query,notes\n")
-        row = (f"footage/pexels-1.mp4,video,pexels,t,https://example.com/p,d,author,"
-               f"Pexels License,https://example.com/l,2026-01-01,{digest},q,\n")
-        (footage / "sources.csv").write_text(header + row, encoding="utf-8")
-        ep = SimpleNamespace(dir=root)
-        _, missing, bad, mismatched = self.sf.footage_issues(ep)
-        self.assertEqual((missing, bad, mismatched), ([], [], []))
-        (footage / "sources.csv").write_text(
-            header + row.replace("Pexels License", "All Rights Reserved"), encoding="utf-8")
-        self.assertTrue(self.sf.footage_issues(ep)[2])
-        (footage / "pexels-2.mp4").write_bytes(b"another")
-        self.assertIn("pexels-2.mp4", self.sf.footage_issues(ep)[1])
-
-
 class AudioGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -706,7 +656,7 @@ class AudioGateTests(unittest.TestCase):
         self.assertEqual(self.results(ep)["audio.files"], "SKIP")
 
     def test_voice_lock_validates_profile_and_tool(self):
-        card = ("# 声线卡\n- 授权：测试非真人\n\n```json\n"
+        card = ("# 声线卡\n\n```json\n"
                 '{"tool":"voicebox","profile_id":"p1","language":"zh"}\n```\n')
         rows = [{"seg_id": "A01", "shot_id": "S01", "speaker": "旁白",
                  "voice_id": "voice-x", "text": "你好", "file": "audio/A01.wav", "dur_s": "1"}]

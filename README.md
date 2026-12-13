@@ -10,7 +10,7 @@
 - 每道工序都有明确的产出物、自动检查和签核记录，不靠聊天记录回忆进度。
 - 先定声音再生成画面，避免口型和情绪对不上。
 - 人物、场景、道具、声线一次建卡、全片引用，角色和声音不漂。
-- 发布前统一过合规检查：AIGC 声明、素材许可、事实核验。
+- 发布前统一过物料检查：封面、标题、话题、合集。
 
 ## 内置管线
 
@@ -86,7 +86,7 @@ sf init              # 确认后安装，自动识别宿主
 
 - **出片前自检**：`./studio/run precheck <ep>` 检查模型/风格/参考/锚点是否一致，PASS 再生成。
 - **没有 API 时验证流程**：`./studio/run mock <ep>` 给当前工序补演练占位；发布前会强制拦截占位文件，换成真实素材才放行。
-- **外部素材要留痕**：`./studio/run fetch <ep> --capability stock-video --query "老宅 门槛 特写"`，候选先给人选，选定后自动登记来源、作者与许可。
+- **外部素材可检索**：`./studio/run fetch <ep> --capability stock-video --query "老宅 门槛 特写"`，候选先给人选，选定后下载到 `footage/`。
 - **全局看板**：`./studio/run status`。
 - **旧集升级**：`./studio/run migrate <ep>` 补齐 `episode.json` 字段，不覆盖已有内容。
 - **升级工具**：`sf upgrade` 检查并安装最新版；只看不装用 `sf upgrade --check`。

@@ -20,7 +20,6 @@
       "brief.attest-hook"
     ],
     "script": [
-      "script.attest-facts",
       "script.attest-dialogue"
     ],
     "assets": [
@@ -38,9 +37,6 @@
     ],
     "review": [
       "review.attest-cold-start"
-    ],
-    "publish": [
-      "publish.attest-platform"
     ]
   },
   "extra_checks": {},
@@ -108,11 +104,6 @@
       "at": "2026-12-10",
       "note": "口播开场钩子"
     },
-    "script.attest-facts": {
-      "by": "owner",
-      "at": "2026-12-10",
-      "note": "示例"
-    },
     "script.attest-dialogue": {
       "by": "owner",
       "at": "2026-12-10",
@@ -156,9 +147,7 @@
       "绒花",
       "口播"
     ],
-    "aigc": true,
-    "cover": "cover.png",
-    "music": "原创配乐（演练）"
+    "cover": "cover.png"
   },
   "metrics": {
     "takes_total": 0,

@@ -5,16 +5,33 @@
   "stages": ["brief", "music", "board", "assets", "shots", "edit", "review", "publish"],
   "default_duration_s": 45,
   "required_assets": ["character", "scene"],
-  "audio_modes": {"default": "music", "allowed": ["music"]},
+  "audio_modes": {
+    "default": "music",
+    "allowed": ["music"]
+  },
   "attest": {
-    "brief": ["brief.attest-hook"],
-    "music": ["music.attest-music"],
-    "board": ["board.attest-boards"],
-    "assets": ["assets.attest-consistency"],
-    "shots": ["shots.attest-consistency"],
-    "edit": ["edit.attest-finish", "edit.attest-beat"],
-    "review": ["review.attest-cold-start"],
-    "publish": ["publish.attest-platform"]
+    "brief": [
+      "brief.attest-hook"
+    ],
+    "music": [
+      "music.attest-music"
+    ],
+    "board": [
+      "board.attest-boards"
+    ],
+    "assets": [
+      "assets.attest-consistency"
+    ],
+    "shots": [
+      "shots.attest-consistency"
+    ],
+    "edit": [
+      "edit.attest-finish",
+      "edit.attest-beat"
+    ],
+    "review": [
+      "review.attest-cold-start"
+    ]
   },
   "extra_checks": {}
 }

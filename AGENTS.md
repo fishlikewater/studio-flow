@@ -108,14 +108,6 @@
 - 非生成类（配音/字幕/剪辑/插帧）优先本地开源工具（见 `studio/capabilities.json`）。
 - 调用后把实际工具、版本、参数写进 `episode.json.locks.toolchain`；密钥只走环境变量，不写进仓库。
 
-### 2.6 合规红线
-
-- 发布必须勾选 AIGC 声明；`publish.aigc` 为 `true` 才可推进。
-- 真人声音克隆必须本人书面授权。
-- 音乐使用商用曲库或明确可商用条款，来源记入 `publish.music`。
-- 外部素材只用许可白名单（Pexels/Pixabay/CC0/CC BY/CC BY-SA/Public Domain），逐文件登记 `footage/sources.csv`；来源不明、带水印/品牌的一律不用（见 `studio/spec/materials-spec.md`）。
-- 非遗、历史、人物事实必须核验。
-
 ## 3. 验证规则
 
 ### 3.1 检查脚本即门禁

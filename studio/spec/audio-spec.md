@@ -35,11 +35,10 @@
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | id | 是 | `voice-<角色id>` 或 `voice-narrator` |
-| 来源 | 是 | 克隆样本来源 / 平台音色名 / 授权说明 |
+| 来源 | 是 | 克隆样本来源 / 平台音色名 |
 | 克隆工具 | 是 | Voicebox / CosyVoice2 / GPT-SoVITS / 平台音色 |
 | 参数 | 是 | 音色ID、语速、音调、情感，一次定死 |
 | 样本 | 是 | 参考音频（≥5 秒干净人声） |
-| 授权 | 真人克隆必填 | 授权人、日期、范围；无授权不得使用 |
 | 机器参数块 | 新卡必填 | 文末 JSON 代码块：`tool / profile_id / engine / model / language / seed` |
 
 同一角色跨集沿用同一张声线卡，不得临时换音色。`native-av` 模式同样要用声线卡指定音色。
@@ -92,8 +91,7 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 样本质量决定克隆上限：BGM、环境声、削波都会原样进入克隆结果，表现为"杂音"。
 
 ```bash
-./studio/run voice <ep> --id voice-narrator --sample ref.wav \
-  --authorization "本人" --transcribe --separate --clean
+./studio/run voice <ep> --id voice-narrator --sample ref.wav --transcribe --separate --clean
 # 已有卡重做：加 --force；手写逐字稿：--reference-text "..."（或 @file.txt）
 ```
 
@@ -101,7 +99,7 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 - 清洗：`--separate` 用 demucs 分离人声（去 BGM，需 `pip install demucs`）；`--clean` 做高通 + afftdn + 响度标准化；`--rnnoise-model <x.rnnn>` 叠加 RNNoise。
 - 样本规范：5–15s（硬限 3–30s）、单声道 48kHz、无 BGM/环境声、无削波；`sample_noise_floor_db` > -42 dB 判定背景声过大，`audio.voice-sample` 会拦。
 - 参考文本必须与样本逐字一致；`--transcribe` 默认 `small`，专名多时换 `medium/large` 或手写。
-- 声线卡 JSON 记录 `sample / sample_dur_s / sample_noise_floor_db / reference_text / authorized`；旧卡没有这些字段时门禁 SKIP。
+- 声线卡 JSON 记录 `sample / sample_dur_s / sample_noise_floor_db / reference_text`；旧卡没有这些字段时门禁 SKIP。
 - 样本存 `assets/voices/samples/<id>.wav`（10s 约 1MB），属于参考资产；涉隐私可只留本机，团队协作时自行分发并在卡内更新路径。
 - Voicebox 0.7.x 的 `/generate` 是异步：`status` 走 `/generate/{id}/status`（SSE），音频走 `/audio/{id}`；适配器不再依赖 `/history`。
 - `./studio/run tts` 会为每段记录文本 sha256；改词后重跑自动重生成，`audio.text-hash` 校验文本与音频一致。
@@ -139,9 +137,3 @@ TTS 与画面类工具走同一套"先计划、后调用、再记账"：
 - 旁白单独一张声线卡，不与角色混用。
 - 角色声线差异要可辨认（音色/语速至少一项明显不同）。
 - 方言、口音、年龄感与人物设定一致，并在声线卡记录；审片时按声音一致性退回（如东北角色不能配出港腔）。
-
-## 六、合规
-
-- 只克隆本人或持有书面授权的声线。
-- 平台音色须确认商用条款。
-- 生成音频随成片按平台要求标注 AI 生成。

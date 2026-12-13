@@ -67,7 +67,7 @@
       "scores": {"fit": 9, "quality": 8, "cost": 10, "speed": 8, "chinese": 7, "consistency": 6},
       "pricing": "免费（API 有速率限制）",
       "limits": "英文检索词更准；竖屏素材少于横屏",
-      "notes": "Pexels License：免费商用、无需署名；禁止转售原片。下载后留 sources.csv"
+      "notes": "Pexels License：免费商用、无需署名；禁止转售原片。"
     },
     {
       "id": "pixabay",
@@ -89,7 +89,7 @@
       "scores": {"fit": 6, "quality": 6, "cost": 10, "speed": 6, "chinese": 5, "consistency": 5},
       "pricing": "免费，无密钥",
       "limits": "只有图片；CC 许可需按版本署名",
-      "notes": "适合 CC0/CC BY 图片；署名要求写入 sources.csv"
+      "notes": "适合 CC0/CC BY 图片；按版本署名"
     },
     {
       "id": "openmontage",
@@ -100,7 +100,7 @@
       "scores": {"fit": 7, "quality": 7, "cost": 9, "speed": 6, "chinese": 6, "consistency": 5},
       "pricing": "取决于其接入的素材源",
       "limits": "接口未标准化；流程不依赖它",
-      "notes": "可用它检索/下载后放入 footage/，再补 sources.csv；run fetch 直连 Pexels/Pixabay/Openverse"
+      "notes": "可用它检索/下载后放入 footage/；run fetch 直连 Pexels/Pixabay/Openverse"
     },
     {
       "id": "mock",

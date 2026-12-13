@@ -16,26 +16,25 @@
 
 | 管线 | 签核 ID | 要求 |
 |---|---|---|
-| 全部 | `script.attest-facts` | 非遗/历史/数据按官方来源核对 |
 | drama、talking、graphic | `script.attest-dialogue` | 台词口语化、语气与角色匹配 |
 | localize | `script.attest-translation` | 译文准确、术语统一 |
 
 ```bash
-./studio/run attest <ep> script.attest-facts --note "传承人/年代按省级名录核对"
+./studio/run attest <ep> script.attest-dialogue --note "逐句念过，语气与角色匹配"
 ```
 
 ## 退出标准
 
 - 前 3 秒有钩子句；前 30 秒完成背景与冲突交代。
 - 单集只讲一个冲突；连载剧有集尾钩子。
-- 改编有授权/公版来源，不拿爆款换皮。
-- 事实可溯源；台词口语化，不像书面报告。
+- 不拿爆款换皮（只改人名/性别）。
+- 台词口语化，不像书面报告。
 - 方言/口音与人物设定一致。
 
 ## 常见失败
 
 - 不估时长，做完发现 90 秒被迫砍镜。
-- 史实未核验，发布后被评论区纠正。
+- 台词书面化，念出来别扭。
 
 ## AI 可调用工具（先跑 `./studio/run env`）
 

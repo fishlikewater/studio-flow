@@ -15,7 +15,7 @@
 | `audio.durations` | 实测时长与 `dur_s` 一致（±20%，ffprobe 缺失则 SKIP） | |
 | `audio.coverage` | 剧本每个 `[Sxx]` 段有对应行 | 与模式无关 |
 | `audio.voice-cards` | 每个 `voice_id` 有声线卡 | 与模式无关 |
-| `audio.voice-lock` | 声线卡有机器参数块时：`tool`/`language` 齐全；`voicebox` 必须有 `profile_id`；同集工具唯一且与 `locks.toolchain.tts` 一致；授权行非空 | 旧卡无 JSON 块则 SKIP |
+| `audio.voice-lock` | 声线卡有机器参数块时：`tool`/`language` 齐全；`voicebox` 必须有 `profile_id`；同集工具唯一且与 `locks.toolchain.tts` 一致 | 旧卡无 JSON 块则 SKIP |
 | `audio.voice-sample` | 卡内 `sample` 存在、3–30s；`sample_noise_floor_db` ≤ -42（有 BGM 会克隆出杂音） | 旧卡无 `sample` 字段则 SKIP |
 | `audio.text-hash` | `locks.tts.segments` 的文本 hash 与当前 `audio.csv` 一致 | 旧集无 hash 记录则 SKIP；改词后须重跑 `./studio/run tts` |
 
@@ -56,7 +56,7 @@
 ./studio/run plan <ep> --set tts=local:voicebox --confirm   # 计划阶段锁工具
 ./studio/run pick <ep> --capability tts                     # 探活并按 auto_order 推荐
 ./studio/run voice <ep> --id voice-narrator --sample ref.wav \
-  --authorization "本人" --transcribe --separate --clean     # assets 工序建档案/写声线卡
+  --transcribe --separate --clean                       # assets 工序建档案/写声线卡
 ./studio/run tts <ep> [--engine qwen] [--only A01,A03]      # Voicebox 逐句合成并回填 dur_s
 ./studio/run tts <ep> --api openai --base-url <url>         # OpenAI 兼容 /v1/audio/speech
 ./studio/run mock <ep>                                      # 无服务时演练：生成 .mock.wav 占位
