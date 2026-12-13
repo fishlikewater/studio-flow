@@ -2749,6 +2749,12 @@ def _resolve_hosts(arg: str, target: Path) -> list:
     hosts = _load_hosts()
     if arg == "all":
         return list(hosts.keys())
+    if "," in arg:
+        wanted = [x.strip() for x in arg.split(",") if x.strip()]
+        unknown = [x for x in wanted if x not in hosts]
+        if unknown:
+            sys.exit(f"[FAIL] 未知 host：{', '.join(unknown)}；可选：{', '.join(hosts)}")
+        return wanted
     if arg == "auto":
         hits = _detect_hosts(target)
         if not hits:
@@ -2911,11 +2917,11 @@ def cmd_install(args) -> None:
 
     framework_skipped = (target / "studio").exists() and not args.force
     if framework_skipped:
-        actions.append("SKIP  studio/（已存在；--force 覆盖框架文件，不动 series/assets）")
+        actions.append("SKIP  studio/（已存在；sf sync 覆盖框架文件，不动 series/assets）")
         prev_ver = prev.get("version")
         if prev_ver and prev_ver != meta["version"]:
             print(f"[WARN] 已安装 {prev_ver}，当前 {meta['version']}；"
-                  f"studio/ 仍是旧版，加 --force 升级框架（series/、assets/ 不受影响）")
+                  f"studio/ 仍是旧版，运行 sf sync 升级框架（series/、assets/ 不受影响）")
     else:
         _copy_tree(ROOT / "studio", target / "studio", dry, actions,
                    "studio/（核心框架；installer 资产不投放）", ignore=_studio_ignore)
@@ -2980,6 +2986,24 @@ def cmd_install(args) -> None:
 NPM_PACKAGE = "@fishlikewater/studio-flow"
 
 
+def cmd_sync(args) -> None:
+    """同步已安装项目的框架文件：等价 init --force，宿主沿用安装记录。"""
+    target = Path(args.target or ".").resolve()
+    rec_path = target / INSTALL_RECORD_DIR / INSTALL_RECORD_FILE
+    if not rec_path.exists():
+        sys.exit(f"[FAIL] 未找到 {INSTALL_RECORD_DIR}/{INSTALL_RECORD_FILE}："
+                 f"{target} 不是 studio-flow 项目；先运行 sf init")
+    try:
+        rec = json.loads(read_text(rec_path))
+    except (json.JSONDecodeError, OSError):
+        rec = {}
+    host = args.host or ",".join(rec.get("hosts") or []) or "auto"
+    current = rec.get("frameworkVersion") or rec.get("version") or "未知"
+    print(f"同步 {target}：框架 {current} → {_plugin_meta()['version']}（宿主 {host}）")
+    cmd_install(argparse.Namespace(target=str(target), host=host, with_example=False,
+                                   dry_run=args.dry_run, force=True, prune=False))
+
+
 def _is_npm_install() -> bool:
     return "node_modules" in ROOT.parts
 
@@ -2996,21 +3020,52 @@ def _npm_latest() -> str:
     return r.stdout.strip()
 
 
+def _project_record(path: Path) -> dict | None:
+    rec_path = path / INSTALL_RECORD_DIR / INSTALL_RECORD_FILE
+    if not rec_path.exists():
+        return None
+    try:
+        rec = json.loads(read_text(rec_path))
+    except (json.JSONDecodeError, OSError):
+        return None
+    rec["path"] = str(path)
+    return rec
+
+
+def _version_tuple(text: str) -> tuple:
+    try:
+        return tuple(int(x) for x in str(text).split("."))
+    except ValueError:
+        return ()
+
+
 def cmd_version(args) -> None:
     meta = _plugin_meta()
+    current = meta["version"]
+    project = _project_record(Path(getattr(args, "path", ".") or ".").resolve())
     info = {
-        "version": meta["version"],
+        "version": current,
         "python": sys.version.split()[0],
         "install": "npm" if _is_npm_install() else "source",
         "root": str(ROOT),
+        "project": project,
     }
     if args.json:
         print(json.dumps(info, ensure_ascii=False))
         return
     where = "npm 全局" if info["install"] == "npm" else "源码仓库"
-    print(f"studio-flow {info['version']}")
+    print(f"studio-flow {current}")
     print(f"Python {info['python']}｜安装方式：{where}")
     print(f"位置：{info['root']}")
+    if project:
+        fv = project.get("frameworkVersion") or project.get("version") or "未知"
+        print(f"项目：{project['path']}（框架 {fv}，安装于 {project.get('installedAt', '未知')}）")
+        if fv != current and _version_tuple(fv) and _version_tuple(current):
+            if _version_tuple(fv) < _version_tuple(current):
+                print(f"[WARN] 项目框架 {fv} 落后于当前 {current}；"
+                      f"运行 sf sync 同步（series/、assets/ 保留）")
+            else:
+                print(f"[WARN] 项目框架 {fv} 高于当前 CLI {current}；运行 sf upgrade 升级工具")
 
 
 def cmd_upgrade(args) -> None:
@@ -3200,6 +3255,12 @@ def build_parser() -> argparse.ArgumentParser:
     ini.add_argument("--prune", action="store_true")
     ini.set_defaults(func=cmd_init)
 
+    syn = sub.add_parser("sync", help="同步已安装项目的框架文件（保留 series/、assets/）")
+    syn.add_argument("target", nargs="?", default=".", help="项目目录（默认当前目录）")
+    syn.add_argument("--host", default=None, help="覆盖安装记录中的宿主（默认沿用 install.json）")
+    syn.add_argument("--dry-run", action="store_true")
+    syn.set_defaults(func=cmd_sync)
+
     for name, fn in (("next", cmd_next), ("check", cmd_check)):
         sp = sub.add_parser(name, help="查看/运行当前工序门禁")
         sp.add_argument("episode")
@@ -3235,7 +3296,8 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("episode")
     sc.set_defaults(func=cmd_scaffold)
 
-    ver = sub.add_parser("version", help="查看当前版本、Python 与安装方式")
+    ver = sub.add_parser("version", help="查看当前版本、Python 与项目框架版本")
+    ver.add_argument("--path", default=".", help="要检查的项目目录（默认当前目录）")
     ver.add_argument("--json", action="store_true")
     ver.set_defaults(func=cmd_version)
 

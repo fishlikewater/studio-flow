@@ -90,7 +90,7 @@ sf init              # 确认后安装，自动识别宿主
 - **全局看板**：`./studio/run status`。
 - **旧集升级**：`./studio/run migrate <ep>` 补齐 `episode.json` 字段，不覆盖已有内容。
 - **升级工具**：`sf upgrade` 检查并安装最新版；只看不装用 `sf upgrade --check`。
-- **升级已安装项目**：在项目里 `sf init --force` 覆盖框架文件（`series/`、`assets/` 不受影响）；不带 `--force` 只更新技能与守则，`studio/` 保持旧版并提示。
+- **同步已安装项目**：在项目里 `sf sync` 把 `studio/` 框架更新到当前版本（`series/`、`assets/` 不受影响，宿主沿用 `.studio-flow/install.json`）；`sf version` 显示项目框架版本，落后时提示同步。
 
 ## 遇到问题
 

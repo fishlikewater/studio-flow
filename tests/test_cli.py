@@ -840,7 +840,7 @@ class InstalledProjectUpgradeTests(unittest.TestCase):
         r = run(["init", str(self.tmp), "--host", "generic"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("[WARN]", r.stdout)
-        self.assertIn("--force", r.stdout)
+        self.assertIn("sf sync", r.stdout)
         rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
         self.assertEqual(rec2["frameworkVersion"], "0.0.1")
 
@@ -857,6 +857,61 @@ class InstalledProjectUpgradeTests(unittest.TestCase):
         rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
         current = json.loads((ROOT / "studio" / "plugins" / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(rec2["frameworkVersion"], current["version"])
+
+    def _mark_outdated(self, version="0.0.1"):
+        rec_path = self.tmp / ".studio-flow" / "install.json"
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        rec["version"] = version
+        rec["frameworkVersion"] = version
+        rec_path.write_text(json.dumps(rec), encoding="utf-8")
+        return rec_path
+
+    def test_sync_requires_install_record(self):
+        r = run(["sync", str(self.tmp)])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("install.json", r.stdout + r.stderr)
+
+    def test_sync_updates_framework_and_keeps_project_files(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        keep = self.tmp / "series" / "demo" / "brief.md"
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        keep.write_text("keep\n", encoding="utf-8")
+        rec_path = self._mark_outdated()
+        r = run(["sync", str(self.tmp)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        current = json.loads((ROOT / "studio" / "plugins" / "manifest.json").read_text(encoding="utf-8"))
+        rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
+        self.assertEqual(rec2["frameworkVersion"], current["version"])
+        self.assertEqual(keep.read_text(encoding="utf-8"), "keep\n")
+
+    def test_sync_dry_run_keeps_record(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec_path = self._mark_outdated()
+        r = run(["sync", str(self.tmp), "--dry-run"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("[DRY]", r.stdout)
+        rec2 = json.loads(rec_path.read_text(encoding="utf-8"))
+        self.assertEqual(rec2["frameworkVersion"], "0.0.1")
+
+    def test_version_reports_project_framework(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = run(["version", "--path", str(self.tmp), "--json"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        data = json.loads(r.stdout)
+        current = json.loads((ROOT / "studio" / "plugins" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["project"]["frameworkVersion"], current["version"])
+
+    def test_version_warns_when_project_outdated(self):
+        r = run(["init", str(self.tmp), "--host", "generic"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self._mark_outdated()
+        r = run(["version", "--path", str(self.tmp)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("[WARN]", r.stdout)
+        self.assertIn("sf sync", r.stdout)
 
 
 class VersionUpgradeTests(unittest.TestCase):
