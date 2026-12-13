@@ -682,6 +682,36 @@ def board_motion(rows: list[dict]) -> dict:
     return result("board.motion", ok, detail)
 
 
+LANG_COLUMNS = ("angle", "lens", "composition", "lighting", "pov")
+
+
+def board_language(rows: list[dict]) -> dict:
+    """镜头语言列（angle/lens/composition/lighting/pov）启用后检查完整性与变化。"""
+    header = set(rows[0].keys()) if rows else set()
+    present = [c for c in LANG_COLUMNS if c in header]
+    if not present:
+        return result("board.language", None,
+                      "未启用镜头语言列（angle/lens/composition/lighting/pov），跳过")
+    required = present + (["shot_type"] if "shot_type" in header else [])
+    missing = [f"{r.get('shot_id') or '?'}:{c}" for r in rows for c in required
+               if not (r.get(c) or "").strip()]
+    if missing:
+        return result("board.language", False, f"镜头语言列未填：{', '.join(missing[:4])}")
+    sizes = [(r.get("shot_type") or "").strip() for r in rows]
+    angles = [(r.get("angle") or "").strip() for r in rows]
+    problems = []
+    if len(rows) >= 4 and len(set(sizes)) < 3:
+        problems.append(f"景别仅 {len(set(sizes))} 种（≥4 镜至少 3 种）")
+    if len(rows) >= 3 and len(set(angles)) < 2:
+        problems.append(f"机位角度仅 {len(set(angles))} 种（≥3 镜至少 2 种）")
+    for i in range(2, len(rows)):
+        if sizes[i] == sizes[i - 1] == sizes[i - 2]:
+            problems.append(f"{rows[i].get('shot_id')} 连续 3 镜同景别")
+            break
+    return result("board.language", not problems,
+                  "景别/角度有变化" if not problems else "；".join(problems))
+
+
 def checks_board(ep: EP) -> list[dict]:
     rows = read_storyboard(ep)
     if rows is None:
@@ -689,7 +719,8 @@ def checks_board(ep: EP) -> list[dict]:
                 result("board.header", False, "缺少 storyboard.csv"),
                 result("board.shot-duration", False, "缺少 storyboard.csv"),
                 result("board.duration-match", False, "缺少 storyboard.csv"),
-                result("board.motion", False, "缺少 storyboard.csv")]
+                result("board.motion", False, "缺少 storyboard.csv"),
+                result("board.language", False, "缺少 storyboard.csv")]
     out = [result("board.csv-exists", True, "storyboard.csv 存在")]
     header = list(rows[0].keys()) if rows else []
     missing = [c for c in SB_HEADER if c not in header]
@@ -703,6 +734,7 @@ def checks_board(ep: EP) -> list[dict]:
     bad = [r.get("shot_id") for r, d in zip(rows, durs) if not (0 < d <= 6)]
     out.append(result("board.shot-duration", not bad, "全部 ≤6s" if not bad else f"超限/非法：{bad}"))
     out.append(board_motion(rows))
+    out.append(board_language(rows))
     est = script_estimate(ep)
     total = round(sum(durs), 1)
     if est:

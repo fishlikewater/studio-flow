@@ -85,6 +85,6 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 - 禁止手改 `episode.json.status`、`approvals` 或删签核记录。
 - 禁止在用户未确认时执行 approve 或以 owner 名义签核；确认记录必须写明依据（`--note`）。
 - 禁止调换"先声音后画面"；声音来源以 `episode.json.audio_mode` 为准，同一集不混用。
-- 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`，节奏按 `studio/spec/motion-spec.md`。
+- 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`；镜头语言列须过 `board.language`；节奏按 `studio/spec/motion-spec.md`。
 - 禁止把"平台生成成功"说成"门禁通过"。
 - drama 生成前必须 `./studio/run precheck` PASS，生成后每镜 `## 验收` 写 `结论：通过` 才能推进。

@@ -612,6 +612,56 @@ class BoardMotionTests(unittest.TestCase):
     def test_all_still_rejected(self):
         self.assertEqual(self.sf.board_motion(self.rows(6, fixed=True))["status"], "FAIL")
 
+
+class BoardLanguageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("sf_lang_under_test", ROOT / "studio" / "tools" / "sf.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        cls.sf = mod
+
+    @staticmethod
+    def rows(n):
+        sizes = ["近景", "特写", "中景", "近景"]
+        angles = ["侧 45°", "俯拍 15°", "平视", "侧 45°"]
+        return [{
+            "shot_id": f"S{i + 1:02d}",
+            "shot_type": sizes[i % 4],
+            "angle": angles[i % 4],
+            "lens": "85mm",
+            "composition": "三分法",
+            "lighting": "侧光",
+            "pov": "客观",
+        } for i in range(n)]
+
+    def test_skips_without_language_columns(self):
+        rows = [{"shot_id": "S01", "camera": "固定", "motion": "推近",
+                 "fx": "描线", "transition": ""}]
+        r = self.sf.board_language(rows)
+        self.assertEqual(r["status"], "SKIP")
+
+    def test_passes_with_full_columns(self):
+        self.assertEqual(self.sf.board_language(self.rows(4))["status"], "PASS")
+
+    def test_fails_on_missing_value(self):
+        rows = self.rows(4)
+        rows[1]["lighting"] = ""
+        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+
+    def test_requires_size_variety(self):
+        rows = self.rows(4)
+        for r in rows:
+            r["shot_type"] = "近景"
+        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+
+    def test_requires_angle_variety(self):
+        rows = self.rows(3)
+        for r in rows:
+            r["angle"] = "平视"
+        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+
+
 class AudioGateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

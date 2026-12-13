@@ -13,7 +13,7 @@ description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物
 ## 步骤
 
 1. **排调度（短剧）**：谁在哪、面向谁、做什么、从哪进出画；对话戏全景定关系 → 过肩正反打 → 单人特写，遵守 180° 轴线。规则见 `studio/spec/drama-spec.md`。
-2. **排镜**：一句台词一镜或拆分，单镜 1–6 秒；写清景别、运镜、动作、资产 ID。
+2. **排镜**：一句台词一镜或拆分，单镜 1–6 秒；写清景别、机位角度、焦段、构图、光位、运镜、动作、资产 ID（字段含义见 `studio/spec/shot-language-spec.md`）。
 3. **建卡**：
    - 人物：正/侧/45° 参考图 + 服化文字（颜色/材质/纹样）；短剧加四锚点、表情表、服化拆解
    - 场景：空镜基准图 + 元素清单（结构/陈设/光源/天气）
@@ -42,7 +42,7 @@ description: 为 studio-flow 做分镜与视觉资产：排镜头表、建人物
 
 | 工序 | 检查 | 签核 |
 |---|---|---|
-| board | `board.csv-exists` `board.header` `board.shot-duration` `board.motion` `board.duration-match`（drama 加 `board.lipsync-framing`） | `board.attest-boards` |
+| board | `board.csv-exists` `board.header` `board.shot-duration` `board.motion` `board.language` `board.duration-match`（drama 加 `board.lipsync-framing`） | `board.attest-boards` |
 | assets | `assets.cards` `assets.refs`（montage 为 `assets.footage-dir`） | `assets.attest-consistency` |
 
 ## 动效

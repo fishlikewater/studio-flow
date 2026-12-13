@@ -1,5 +1,11 @@
 # 更新日志
 
+## 未发布
+
+- 新增《镜头语言规范》`studio/spec/shot-language-spec.md`：景别、机位角度、焦段透视、构图、布光、运镜语义、剪辑衔接与 AI 生成友好度分级。
+- 分镜表新增 `angle` / `lens` / `composition` / `lighting` / `pov` 可选列；模板、示例集与排镜引导同步填写。
+- 新增门禁 `board.language`：启用新列时校验逐镜填写、≥4 镜景别 ≥3 种、≥3 镜角度 ≥2 种、不连续 3 镜同景别；旧表无这些列时 SKIP。
+
 ## 0.0.6
 
 - 新增 `sync` 命令：按 `.studio-flow/install.json` 记录的宿主同步框架文件，保留 `series/`、`assets/`；`--dry-run` 只预览。`sf version` 新增 `--path`，读取项目安装记录并显示 `frameworkVersion`，落后时提示 `sf sync`。

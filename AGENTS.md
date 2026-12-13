@@ -95,6 +95,7 @@
 - 每镜记录 prompt + take 数 + 废片原因。
 - 短剧每镜图生视频按 `studio/spec/drama-spec.md` 验收 8 项，`## 验收` 写 `结论：通过` 才可推进（`shots.acceptance`）。
 - 短剧出片前必须 `./studio/run precheck <ep>` PASS：模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位。
+- 镜头语言按 `studio/spec/shot-language-spec.md`：分镜填齐景别/角度/焦段/构图/光位/视点，景别与角度要有变化。
 - 动效按 `studio/spec/motion-spec.md`：分镜必须填 `motion`/`fx`/`transition`；程序化渲染的每镜 prompt 必须有"## 动效设计"，每镜至少两层在动；固定机位 ≤25%，同机位同动效不连用 3 镜，≥5 镜至少 2 种转场。
 
 ### 2.4 工具选择
