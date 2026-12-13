@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## 0.0.7
 
 - 新增《镜头语言规范》`studio/spec/shot-language-spec.md`：景别、机位角度、焦段透视、构图、布光、运镜语义、剪辑衔接与 AI 生成友好度分级。
 - 分镜表新增 `angle` / `lens` / `composition` / `lighting` / `pov` 可选列；模板、示例集与排镜引导同步填写。
