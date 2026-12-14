@@ -18,3 +18,10 @@
 - 陈设：
 - 光线：
 - 天气：
+
+## 3D 场景（anime 管线必填）
+- 文件：assets/models/scene-xxx.blend
+- 面数：待填（预算，如 ≤150k tris）
+- 材质：待填（厚涂/贴图风格、主色与色温）
+- 基准渲染：refs/{{ID}}-base.png
+- 灯光基准：待填（主光方向/色温/时段，供 layout 与 light 工序复用）

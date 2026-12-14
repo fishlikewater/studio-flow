@@ -22,6 +22,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 | 解说混剪、老照片、开放素材 | `montage` |
 | 歌曲 MV、卡点 | `mv` |
 | 翻译配音、多语种 | `localize` |
+| 3D 动漫、Blender、建模/绑定/动画 | `anime` |
 
 不确定时读 `studio/pipelines/<id>.json` 的 description，或问用户。
 
@@ -32,6 +33,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 | 选题、剧本、台词 | `studio-planning` |
 | 分镜、角色/场景/道具卡、提示词 | `studio-visual` |
 | 声音模式、配音、口型、生成与多 take 筛选 | `studio-voice-shots` |
+| 3D 建模/绑定/布局/动画/灯光/渲染 | `studio-3d` |
 
 ## 推进方式
 
@@ -58,12 +60,12 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 |---|---|---|
 | 创作方案（风格/场景/声音/结构/时长/**输出规格：分辨率/比例/帧率**） | brief.md 定稿后 | `approve <ep> brief` |
 | 台词 | script.md 定稿后 | `approve <ep> script` |
-| 镜头清单 | prompt.md 全部写好后、生成前 | `approve <ep> shots` |
+| 镜头清单 | prompt.md 全部写好后、生成前；`anime` 管线在 `layout` 工序（构图预演与机位定稿后、开动画前） | `approve <ep> shots` |
 
 - 流程：AI 原样呈现方案 → 用户明确确认（对话回复即可）→ AI 执行 `approve <ep> <section> --note "用户于对话中确认"` 落盘。
 - 用户未确认前不得执行 approve、不得以 owner 名义签核。
 - 请用户确认前，有风格类选择时给 2–3 个选项让用户决定。
-- 确认后产物改动即失效，需重新确认。
+- 确认后产物改动即失效，需重新确认（`anime` 的 `<!-- 布局锁定 -->` 之后内容除外）。
 
 ## 工序允许的文件
 
@@ -75,6 +77,12 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 | assets | assets/ 资产卡，或 footage/ |
 | audio | audio.csv、audio/ |
 | music | music/、audio/ |
+| model | assets/models/、资产卡「3D 建模」节 |
+| rig | 资产卡「绑定」节、绑定测试图 |
+| layout | shots/Sxx/prompt.md「布局」节、shots/Sxx/refs/ |
+| animate | shots/Sxx/prompt.md「动画」节、shots/Sxx/takes/*-anim.* |
+| light | shots/Sxx/prompt.md「灯光」节、shots/Sxx/refs/ |
+| render | shots/Sxx/prompt.md「渲染」节、shots/Sxx/takes/Sxx-final.mp4 |
 | shots | shots/Sxx/ |
 | edit | edit/、export/ |
 | review | review.md |
@@ -88,3 +96,4 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 - 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`；镜头语言列须过 `board.language`；节奏按 `studio/spec/motion-spec.md`。
 - 禁止把"平台生成成功"说成"门禁通过"。
 - drama 生成前必须 `./studio/run precheck` PASS，生成后每镜 `## 验收` 写 `结论：通过` 才能推进。
+- `anime` 管线遵守 `studio/spec/anime-spec.md`：布局未确认不得开动画；3D 成片不得用 AI 生成镜头替代；渲染缓存不入库。

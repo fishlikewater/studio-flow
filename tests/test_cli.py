@@ -308,6 +308,40 @@ class StudioFlowTests(unittest.TestCase):
         data = json.loads((self.tmp / ep / "episode.json").read_text(encoding="utf-8"))
         self.assertNotIn("tts", data["tool_plan"])
 
+    def test_anime_pipeline_new_and_scaffold(self):
+        self.install()
+        ep = "series/测试/episodes/A1"
+        r = self.sf("new", "--series", "测试", "--id", "A1", "--title", "3D",
+                    "--pipeline", "anime", "--duration", "60")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        data = json.loads((self.tmp / ep / "episode.json").read_text(encoding="utf-8"))
+        for stage in ("model", "rig", "layout", "animate", "light", "render"):
+            self.assertIn(stage, data["stages"])
+        self.assertEqual(data["output"]["fps"], 24)
+        self.assertTrue((self.tmp / ep / "3d").is_dir())
+        self.assertTrue((self.tmp / ep / "shots").is_dir())
+        r = self.sf("scaffold", ep)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        pm = self.tmp / ep / "shots" / "S01" / "prompt.md"
+        text = pm.read_text(encoding="utf-8")
+        for section in ("## 布局", "## 动画", "## 灯光", "## 渲染", "布局锁定"):
+            self.assertIn(section, text)
+
+    def test_anime_plan_requires_3d(self):
+        self.install()
+        ep = "series/测试/episodes/A2"
+        r = self.sf("new", "--series", "测试", "--id", "A2", "--title", "3D计划",
+                    "--pipeline", "anime", "--duration", "60")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sf("plan", ep, "--set", "render=local:ffmpeg",
+                    "--set", "tts=local:voicebox", "--confirm")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("3d", r.stdout + r.stderr)
+        r = self.sf("plan", ep, "--set", "3d=local:blender",
+                    "--set", "render=local:ffmpeg",
+                    "--set", "tts=local:voicebox", "--confirm")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_tts_voicebox_end_to_end(self):
         self.install()
         ep = "series/测试/episodes/T1"

@@ -44,6 +44,7 @@
 | `image-gen` | assets, shots | 即梦 Seedream（API） | http | api（本地 SD1.5 兜底） |
 | `image2video` | shots | 即梦 Seedance（API） | http | api（本地 Wan1.3B 兜底） |
 | `depth` | shots | Depth Anything V2 | http/python | ok |
+| `3d` | model, rig, layout, animate, light, render | Blender 4.x（bpy + CLI） | cli/python | ok（EEVEE；Cycles 限静帧） |
 | `tts` | audio | Voicebox（并列首选）/ CosyVoice2 / GPT-SoVITS / edge-tts / OpenAI 兼容服务 | http / python / cli | ok–slow（按探活自动选） |
 | `asr` | edit | faster-whisper / WhisperX | cli/python | ok（CPU 可） |
 | `lipsync` | shots, edit | 即梦/可灵对口型（API） | http | api（本地 MuseTalk 等兜底） |
@@ -55,9 +56,9 @@
 
 ## 四、本机策略（GTX 1660 6GB）
 
-- **稳定可跑**：Voicebox（Qwen3-TTS 0.6B 服务）、CosyVoice2、faster-whisper、RIFE、Wav2Lip、LivePortrait、FFmpeg、SD1.5、Depth Anything
-- **勉强可跑**：SDXL、Wan2.1 1.3B（480p 短片段）、MuseTalk
-- **建议租云 GPU**（AutoDL 等按小时租 4090，模型仍是同一套开源）：Wan 14B、Flux、批量 SDXL、ACE-Step 长曲
+- **稳定可跑**：Voicebox（Qwen3-TTS 0.6B 服务）、CosyVoice2、faster-whisper、RIFE、Wav2Lip、LivePortrait、FFmpeg、SD1.5、Depth Anything、Blender（EEVEE 预演与成片、低采样 Cycles 静帧）
+- **勉强可跑**：SDXL、Wan2.1 1.3B（480p 短片段）、MuseTalk、Blender 高精度场景渲染
+- **建议租云 GPU**（AutoDL 等按小时租 4090，模型仍是同一套开源）：Wan 14B、Flux、批量 SDXL、ACE-Step 长曲、Cycles 高采样批量渲染
 - **不要硬跑**：本机 7B 以上 LLM 长文、Wan 14B
 
 ## 五、调用模板（以各仓库 README 为准）

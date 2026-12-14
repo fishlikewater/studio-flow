@@ -37,3 +37,9 @@ render/
 
 # 技能同步副本（由 npm run sync:skills 生成，不入库）
 .agents/skills/
+
+# 3D 渲染缓存与 Blender 备份（源文件 .blend 入库）
+**/3d/cache/
+**/3d/renders/
+**/*.blend1
+**/*.blend2

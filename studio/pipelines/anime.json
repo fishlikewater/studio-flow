@@ -1,0 +1,28 @@
+{
+  "id": "anime",
+  "name": "全 3D 动漫制作",
+  "description": "Blender 全程序化动漫线：建模→绑定→布局→动画→灯光→渲染→摄影合成。角色/场景一次建好跨集复用，镜头语言、景深、调色与光影完全可控，帧帧可复现。",
+  "stages": ["brief", "script", "board", "assets", "audio", "model", "rig", "layout", "animate", "light", "render", "edit", "review", "publish"],
+  "default_duration_s": 60,
+  "default_fps": 24,
+  "dirs": ["3d"],
+  "shot_template": "shot-3d.md",
+  "required_assets": ["character", "scene", "prop", "voice", "style"],
+  "audio_modes": {"default": "tts-lipsync", "allowed": ["tts-lipsync", "voiceover"]},
+  "attest": {
+    "brief": ["brief.attest-hook"],
+    "script": ["script.attest-dialogue"],
+    "board": ["board.attest-boards"],
+    "assets": ["assets.attest-consistency"],
+    "audio": ["audio.attest-audio"],
+    "model": ["model.attest-build"],
+    "rig": ["rig.attest-range"],
+    "layout": ["layout.attest-camera"],
+    "animate": ["animate.attest-acting"],
+    "light": ["light.attest-lighting"],
+    "render": ["render.attest-quality"],
+    "edit": ["edit.attest-finish"],
+    "review": ["review.attest-cold-start"]
+  },
+  "extra_checks": {}
+}
