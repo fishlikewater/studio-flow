@@ -59,6 +59,8 @@ PLAN_CAPS = {
 }
 CAP_TO_PROVIDER = {"image": "image-gen", "video": "image2video", "lipsync": "lipsync"}
 LOCAL_CAPS = {"tts", "music-gen", "3d"}
+# “run pipelines” 的展示顺序；未列出的管线按 id 排在后面
+PIPELINE_ORDER = ["portrait", "drama", "talking", "graphic", "montage", "mv", "localize", "anime"]
 TTS_MODES = {"voiceover", "tts-lipsync"}
 VOICEBOX_DEFAULT = "http://127.0.0.1:17493"
 VOICEBOX_ENV = "VOICEBOX_BASE_URL"
@@ -1857,6 +1859,51 @@ def cmd_status(args) -> None:
         print(f"{r['id']:14} {str(r['series']):10} {str(r['pipeline']):10} {str(r['status']):8} {r['title']}")
 
 
+def _pipeline_rows() -> list[dict]:
+    rows = []
+    for f in PIPELINES.glob("*.json"):
+        try:
+            pipe = json.loads(read_text(f))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if pipe.get("id") and pipe.get("stages"):
+            rows.append(pipe)
+    rank = {pid: i for i, pid in enumerate(PIPELINE_ORDER)}
+    rows.sort(key=lambda p: (rank.get(p.get("id"), len(rank)), str(p.get("id"))))
+    return rows
+
+
+def cmd_pipelines(args) -> None:
+    rows = _pipeline_rows()
+    if args.json:
+        out = []
+        for p in rows:
+            stages = p.get("stages") or []
+            out.append({
+                "id": p.get("id"),
+                "name": p.get("name"),
+                "description": p.get("description", ""),
+                "stages": stages,
+                "stages_cn": [STAGE_NAMES.get(s, s) for s in stages],
+                "default_duration_s": p.get("default_duration_s"),
+                "default_fps": p.get("default_fps", 30),
+                "audio_modes": p.get("audio_modes") or {},
+            })
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return
+    if not rows:
+        print("暂无管线（studio/pipelines/*.json 为空）。")
+        return
+    print(f"管线（{len(rows)} 条，studio/pipelines/）")
+    for p in rows:
+        stages = " → ".join(STAGE_NAMES.get(s, s) for s in (p.get("stages") or []))
+        print(f"\n{p.get('id'):10} {p.get('name', '')}")
+        print(f"  工序：{stages}")
+        if p.get("description"):
+            print(f"  说明：{p['description']}")
+    print('\n建集：./studio/run new --pipeline <id> --series <系列> --id <集ID> --title "<标题>"')
+
+
 def cmd_next(args) -> None:
     ep = resolve_ep(args.episode)
     results = run_checks(ep)
@@ -3461,7 +3508,8 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--series", required=True)
     n.add_argument("--id", required=True)
     n.add_argument("--title", required=True)
-    n.add_argument("--pipeline", default="portrait", help="portrait/drama/talking/graphic/montage/mv/localize")
+    n.add_argument("--pipeline", default="portrait",
+                   help="管线 id（用 ./studio/run pipelines 查看）：portrait/drama/talking/graphic/montage/mv/localize/anime")
     n.add_argument("--audio-mode", default=None, help="voiceover/native-av/tts-lipsync/music/source-audio")
     n.add_argument("--duration", type=int, default=0, help="目标时长（秒），缺省用管线默认值")
     n.add_argument("--size", default=None, help="分辨率，如 1080x1920（默认竖屏）")
@@ -3477,6 +3525,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("status", help="全局看板")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_status)
+
+    pis = sub.add_parser("pipelines", help="列出全部制作管线（工序、说明与默认规格）")
+    pis.add_argument("--json", action="store_true")
+    pis.set_defaults(func=cmd_pipelines)
 
     e = sub.add_parser("env", help="检测本机可用的制作能力（AI 调用前先跑）")
     e.add_argument("--json", action="store_true")

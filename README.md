@@ -27,6 +27,8 @@
 
 `anime` 是全程序化路线：Blender 建模/绑定/布局/动画/灯光/渲染，角色与场景一次建好跨集复用，镜头语言与摄影质感（景深/辉光/颗粒/调色）完全可控；规范见 [studio/spec/anime-spec.md](studio/spec/anime-spec.md)。
 
+命令行查看全部管线与工序：`./studio/run pipelines`（`--json` 给程序用）。
+
 声音来源是独立维度，建集时用 `--audio-mode` 锁定：
 
 | 模式 | 声音从哪来 |
@@ -126,6 +128,7 @@ sf init              # 确认后安装，自动识别宿主
 | `scaffold <ep>` / `migrate <ep>` | 按分镜建镜头目录 / 旧集补 schema |
 | `output <ep> [--size] [--fps]` | 调整输出规格 |
 | `status` | 全局看板 |
+| `pipelines [--json]` | 列出全部管线（工序、说明、默认规格） |
 | `install --target [--host] [--prune] [--dry-run]` | 按宿主安装到项目 |
 | `version [--json]` | 当前版本、Python 与安装方式（npm 全局 / 源码仓库） |
 | `upgrade [--check]` | 检查并升级 npm 全局包（`--check` 只看不装） |

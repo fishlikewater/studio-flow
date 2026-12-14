@@ -39,6 +39,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 
 ```bash
 ./studio/run status
+./studio/run pipelines                    # 全部管线与工序（--json 给程序用）
 ./studio/run next <episode-dir>
 ./studio/run guide <episode-dir>        # 当前工序的创作引导（步骤/示例/坑）
 ./studio/run check <episode-dir>

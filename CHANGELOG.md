@@ -1,7 +1,8 @@
 # 更新日志
 
-## 未发布
+## 0.0.8
 
+- 新增 `run pipelines` 命令：列出全部管线的工序、说明与默认规格，支持 `--json`；`new --pipeline` 帮助同步更新。
 - 新增 `anime` 管线（全 3D 动漫制作）：Blender 建模→绑定→布局→动画→灯光→渲染→摄影合成，默认 24fps；工序池扩展 `model/rig/layout/animate/light/render`，新增对应自动检查与 3D 镜头模板。
 - 新增 `3d` 能力（Blender 4.x，bpy + CLI，EEVEE 优先）与工具计划支持：`plan --set 3d=local:blender --set render=local:ffmpeg`；`capabilities.json` / `toolchain-spec` / `tool-plan` 同步。
 - 新增规范 `studio/spec/anime-spec.md`：建模预算与命名、绑定/表情/viseme、布局焦距表与轴线、动画口型顺序、灯光色彩脚本、渲染通道与摄影合成、8 项验收；`spec/index.md` 工序池与不变量更新（3D 镜头不受"只做微动"约束，单镜 ≤6 秒仍适用）。

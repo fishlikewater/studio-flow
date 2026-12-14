@@ -207,8 +207,26 @@ class StudioFlowTests(unittest.TestCase):
         r = run(["--help"])
         self.assertEqual(r.returncode, 0, r.stderr)
         for cmd in ("init", "install", "approve", "output", "spend", "fetch", "advance",
-                    "tts", "voice", "migrate"):
+                    "tts", "voice", "migrate", "pipelines"):
             self.assertIn(cmd, r.stdout)
+
+    def test_pipelines_lists_all(self):
+        self.install()
+        r = self.sf("pipelines")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("anime", r.stdout)
+        self.assertIn("全 3D 动漫制作", r.stdout)
+        self.assertIn("建模", r.stdout)
+        r = self.sf("pipelines", "--json")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        data = json.loads(r.stdout)
+        ids = {p["id"] for p in data}
+        self.assertEqual(ids, {"portrait", "drama", "talking", "graphic",
+                               "montage", "mv", "localize", "anime"})
+        anime = next(p for p in data if p["id"] == "anime")
+        for stage in ("model", "rig", "layout", "animate", "light", "render"):
+            self.assertIn(stage, anime["stages"])
+        self.assertEqual(anime["default_fps"], 24)
 
     def test_install_auto_detects_codex(self):
         (self.tmp / ".codex").mkdir()
