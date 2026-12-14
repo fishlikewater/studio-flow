@@ -26,6 +26,19 @@
 | 愤怒 | |
 | 悲伤/恐惧 | |
 
+## 3D 建模（anime 管线必填）
+- 文件：assets/models/char-xxx.blend
+- 面数：待填（预算，如 ≤30k tris）
+- 材质：待填（cel 色阶/描边宽度/高光与粗糙度）
+- 三视图：refs/{{ID}}-front.png、refs/{{ID}}-45.png、refs/{{ID}}-back.png
+
+## 绑定（anime 管线必填）
+- 骨骼：待填（数量与命名规范，如 root/hips/spine/head…）
+- 控制器：待填（IK/FK、面部控制面板）
+- 表情：待填（≥4 个 shape key：平静/喜悦/愤怒/悲伤…）
+- 口型：待填（≥5 viseme：闭嘴/A/I/U/E/O，台词角色必填）
+- 绑定测试：refs/{{ID}}-rig-test.png（极限姿势/表情渲染）
+
 ## 参考图
 | 用途 | 文件 | 版本 |
 |---|---|---|

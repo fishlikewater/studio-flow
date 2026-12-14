@@ -30,3 +30,9 @@ node_modules/
 # 项目内安装记录与渲染中间件
 .studio-flow/
 render/
+
+# 3D 渲染缓存与 Blender 备份（源文件 .blend 入库）
+**/3d/cache/
+**/3d/renders/
+**/*.blend1
+**/*.blend2

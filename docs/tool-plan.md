@@ -7,10 +7,11 @@
 | 路线 | 适用 | 工具 |
 |---|---|---|
 | `api` | 要真实感画面/人物 | 即梦、可灵、Vidu、海螺（第三方平台） |
-| `local` | 断网、控成本、可控 | ComfyUI（SD1.5/SDXL）、Wan1.3B、CosyVoice、FFmpeg |
+| `local` | 断网、控成本、可控 | ComfyUI（SD1.5/SDXL）、Wan1.3B、CosyVoice、FFmpeg、Blender（3D 线） |
 | `programmatic` | 不依赖生成模型，图形/文字/3D 动画 | Remotion、HyperFrames、Three.js、FFmpeg；出图可用 SVG/Canvas，口型用声波动画 |
 
 > 全程序化组合示例：`image=programmatic:svg`、`video=programmatic:remotion`、`lipsync=programmatic:waveform`、`render=programmatic:remotion`，一条 API 都不用。
+> 全 3D 组合示例：`3d=local:blender`、`render=local:ffmpeg`、`tts=local:voicebox`。
 
 ## 命令
 
@@ -33,6 +34,7 @@
 | montage | tts、render |
 | mv | image、video、music-gen、render |
 | localize | tts、render |
+| anime | 3d（Blender）、tts（tts-lipsync）、render |
 
 - `tts` 与 `music-gen` 是**本地能力**，候选来自 `capabilities.json` 的 `auto_order`（Voicebox → CosyVoice2 → GPT-SoVITS → edge-tts；ACE-Step → MusicGen），选择时按探活结果推荐。
 - 任意 OpenAI 兼容 TTS 作为通用兜底：`plan --set tts=api:openai-compatible`，再 `run tts --api openai --base-url <地址> --profile <voice>`；地址也可用 `STUDIO_FLOW_TTS_BASE_URL`。

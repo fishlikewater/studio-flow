@@ -2,6 +2,14 @@
 
 ## 未发布
 
+- 新增 `anime` 管线（全 3D 动漫制作）：Blender 建模→绑定→布局→动画→灯光→渲染→摄影合成，默认 24fps；工序池扩展 `model/rig/layout/animate/light/render`，新增对应自动检查与 3D 镜头模板。
+- 新增 `3d` 能力（Blender 4.x，bpy + CLI，EEVEE 优先）与工具计划支持：`plan --set 3d=local:blender --set render=local:ffmpeg`；`capabilities.json` / `toolchain-spec` / `tool-plan` 同步。
+- 新增规范 `studio/spec/anime-spec.md`：建模预算与命名、绑定/表情/viseme、布局焦距表与轴线、动画口型顺序、灯光色彩脚本、渲染通道与摄影合成、8 项验收；`spec/index.md` 工序池与不变量更新（3D 镜头不受"只做微动"约束，单镜 ≤6 秒仍适用）。
+- 新增引导 `11-model`…`16-render` 与门禁 `11-model`…`16-render`；`anime` 管线的镜头清单确认落在 `layout` 工序（`approve shots`），`<!-- 布局锁定 -->` 之后的内容不纳入确认摘要。
+- 模板：新增 `shot-3d.md`；`character-card` 增加「3D 建模 / 绑定」节，`scene-card` 增加「3D 场景」节，`style-card` 增加「3D 渲染风格」节。
+- 建集支持管线可选字段 `default_fps`、`dirs`、`shot_template`；`run mock` 支持 `animate/render` 占位；`.gitignore` 忽略 3D 渲染缓存与 `.blend1` 备份。
+- 文档同步：AGENTS 工序表/先声音后画面/生成红线/工具选择、README 与 `pipelines/README` 管线表与工序池。
+- 测试：新增 `anime` 管线建集、3D 模板 scaffold、工具计划与门禁冒烟用例。
 - 新增 `studio/spec/drama-spec.md`（短剧/漫剧规范）：剧作改编与故事骨架、四锚点与角色设定图、轴线/正反打/景别递进、图生视频验收 8 项、成本与模型选择；`spec/index.md` 增加对应不变量。
 - 新增门禁 `shots.precheck`（drama 专属）与 `./studio/run precheck <ep>`：生成前检查模型与锁定一致、各镜风格前缀一致、参考图/用途/seed 齐全、资产卡锚点与参考图就位；不 PASS 不出片。
 - 新增门禁 `shots.acceptance`（drama 专属）：每镜 `prompt.md` 必须含 `## 验收` 且 `结论：通过`；`drama.json` 快照新增 `extra_checks.shots`，仅影响新建集。

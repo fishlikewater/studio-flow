@@ -39,6 +39,23 @@
       "alternatives": [],
       "probe": {"cmd": "{python} -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8188/system_stats',timeout=2)\"", "hint": "ComfyUI 安装 depth anything 节点"}
     },
+    "3d": {
+      "description": "建模、绑定、布局、动画、灯光、分层渲染（全 3D 动漫线）",
+      "stages": ["model", "rig", "layout", "animate", "light", "render"],
+      "preferred": {
+        "id": "blender",
+        "tool": "Blender 4.x",
+        "repo": "blender/blender",
+        "interface": "cli/python(bpy)",
+        "license": "GPL-3.0",
+        "local": "ok",
+        "route": "local",
+        "note": "EEVEE 预演与成片可跑（6GB 显卡）；Cycles 只建议静帧/低采样；自动化走 bpy 与 blender -b 命令行渲染",
+        "probe": {"cmd": "blender --version", "hint": "winget install BlenderFoundation.Blender，或官网下载后加入 PATH"}
+      },
+      "alternatives": [],
+      "probe": null
+    },
     "tts": {
       "description": "台词/旁白合成与声线克隆（本地 REST/CLI）",
       "stages": ["audio"],
