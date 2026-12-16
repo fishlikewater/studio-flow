@@ -44,7 +44,8 @@
 ## 确认与变更
 
 - `tool_plan.confirmed=false` 时 `brief` 门禁不放行（`brief.tool-plan`）。
-- 改任何一项会重置为未确认，必须重新 `--confirm`。
+- 更换工具后需要重新 `--confirm`，后续工序也会检查该状态。重复执行 `--auto` 只补缺项，已确认且选择相同的计划保留确认状态。
+- `--confirm` 可与 `--json` 合用。确认前会核对所有必需能力，缺项时整次操作失败，原计划保留。分步选择时先用 `--set` 保存草案。
 - 计划存 `episode.json.tool_plan`，与 `locks.toolchain`（实际调用记录）配合审计。
 
 ## 与工序门禁的关系

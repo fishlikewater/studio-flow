@@ -3,6 +3,9 @@
   "name": "素材混剪 / 纪录片",
   "description": "用开放素材、实拍片段或老照片剪辑成片，AI 只负责脚本、配音与包装，不做图生视频。",
   "stages": ["brief", "script", "assets", "audio", "edit", "review", "publish"],
+  "plan_caps": ["render"],
+  "dirs": ["footage"],
+  "asset_source": "footage",
   "default_duration_s": 50,
   "required_assets": [],
   "audio_modes": {

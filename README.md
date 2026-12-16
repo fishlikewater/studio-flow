@@ -75,9 +75,9 @@ sf init              # 确认后安装，自动识别宿主
 ./studio/run advance <ep>   # 门禁全过后推进
 ```
 
-`<ep>` 指该集目录，如 `series/非遗女神/episodes/E01-ronghua`。
+`<ep>` 指该集目录，如 `series/非遗女神/episodes/E01-ronghua`。全项目唯一的集 ID 可直接用作简写。多个系列有同名集时，命令会列出可选目录。
 
-其中三道节点必须先经你确认：`brief` 创作方案、`script` 台词、`shots` 镜头清单。AI 把内容原样呈现，你确认后才继续。
+其中三道节点必须先经你确认：`brief` 创作方案、`script` 台词、`shots` 镜头清单。AI 把内容原样呈现，你确认后才继续。后续工序会复核已有的确认摘要。改动已确认的方案、规格、台词或镜头设计后，需重新确认对应内容。
 
 ## 日常使用
 
@@ -119,6 +119,7 @@ sf init              # 确认后安装，自动识别宿主
 | `attest <ep> <ID> --note [--by ai]` | 记录签核 |
 | `approve <ep> brief\|script\|shots --note` | 记录用户确认（锁定内容摘要） |
 | `advance <ep>` | 门禁通过后推进 |
+| `return <ep> edit --note` | 审片失败后退回剪辑，要求新成片和新审片记录 |
 | `plan <ep> [--auto\|--set\|--confirm]` | 确认本集工具计划（含 tts） |
 | `tts <ep> [--only A01,A03] [--force] [--dry-run]` | 逐句合成配音并记账 |
 | `voice <ep> --id --sample --authorization` | 清洗样本、建克隆声线并写声线卡 |
@@ -139,10 +140,25 @@ sf init              # 确认后安装，自动识别宿主
 
 ## 目录
 
-- `studio/`：执行器（`tools/sf.py`）、管线、规范、引导、门禁、模板、技能、动效组件
+- `studio/`：命令行入口（`tools/sf.py`）、执行器模块（`tools/studio_flow/`）、管线、规范、引导、门禁、模板、技能、动效组件
 - `assets/`：跨系列资产库（人物 / 场景 / 道具 / 声线 / 3D 模型；风格卡按需建在 `assets/styles/`）
 - `series/<系列>/episodes/<集>/`：单集全部产物，`episode.json` 是唯一事实源
 - 归档：走 `archive` 工序冻结，不建独立目录；新需求开新集
+
+### 执行器维护
+
+Python 模块位于 [studio/tools/studio_flow/](studio/tools/studio_flow/)。`studio/run`、`studio/run.cmd` 和 npm 命令共用 [sf.py](studio/tools/sf.py) 解析参数。
+
+| 任务 | 模块 |
+|---|---|
+| 校验管线、建集、迁移与生成镜头骨架 | `pipelines.py`、`episodes.py` |
+| 读写单集状态和 CSV 清单 | `core.py` |
+| 判定门禁、确认摘要、签核和推进工序 | `workflow.py`、`approval.py` |
+| 注册与实现自动检查 | `checks.py`、`checks_shots.py`、`checks_3d.py` |
+| 工具计划、供应商选择、记账与媒体处理 | `toolchain.py`、`media.py`、`voice.py`、`stock.py` |
+| 安装、同步和版本查询 | `install.py` |
+
+`next`、`check` 和 `advance` 共用 `GateReport`。`check` 遇到自动检查失败会返回退出码 1。自动检查通过后，`advance` 还要求当前工序的签核齐全。快照无效时，`workflow.snapshot` 会给出原因。
 
 ## 文档
 

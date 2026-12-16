@@ -18,11 +18,33 @@
       "id": "jimeng",
       "name": "即梦（字节：Seedream / Seedance）",
       "capabilities": ["image-gen", "image2video", "lipsync"],
-      "models": {"image-gen": "Seedream 5.0", "image2video": "Seedance 2.x", "lipsync": "即梦对口型"},
+      "models": {"image-gen": "Seedream 5.0", "image2video": "doubao-seedance-2-5-260628", "lipsync": "即梦对口型"},
       "api": {"style": "http/openapi", "base_url": null, "auth_env": "JIMENG_API_KEY", "docs": "以火山引擎/即梦开放平台文档为准"},
       "scores": {"fit": 9, "quality": 9, "cost": 6, "speed": 7, "chinese": 10, "consistency": 9},
       "pricing": "按积分/秒计费，以官网为准",
-      "limits": "单次最长 30 秒；参考素材上限以当前版本为准",
+      "limits": "按方舟具体版本与参考模式核对时长和素材数量",
+      "video_profiles": {
+        "doubao-seedance-2-5-260628": {
+          "verified": "2026-12-16",
+          "source": "https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md",
+          "input": "reference_image", "max_images": 30, "max_reference_videos": 10,
+          "max_reference_audios": 10, "native_audio": true,
+          "negative_prompt": false, "duration_range_s": [4, 30],
+          "resolution": ["480p", "720p", "1080p", "4k"],
+          "prompt": "方舟全模态参考。按上传顺序用图号绑定身份和空间，按时间写动作因果。先用低档试构图，正式片复核脸和织物。含真人脸的输入按方舟素材规则处理。",
+          "pricing": {"source": "https://docs.volcengine.com/docs/zh/ark/model-pricing.md", "unit": "元/百万 token（在线推理）", "assumption": "输入仅图文，非固定每条价格；按实际 completion_tokens 结算", "rates": {"480p": 70, "720p": 70, "1080p": 77, "4k": 31}}
+        },
+        "doubao-seedance-2-0-260128": {
+          "verified": "2026-12-16",
+          "source": "https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md",
+          "input": "reference_image", "max_images": 9, "max_reference_videos": 3,
+          "max_reference_audios": 3, "audio_requires_visual_reference": true, "native_audio": true,
+          "negative_prompt": false, "duration_range_s": [4, 15],
+          "resolution": ["480p", "720p", "1080p", "4k"],
+          "prompt": "方舟全模态参考。按上传顺序写图号与用途，先定初始空间，再给主体一个动作和一个落点。含真人脸的输入按方舟素材规则处理。",
+          "pricing": {"source": "https://docs.volcengine.com/docs/zh/ark/model-pricing.md", "unit": "元/百万 token（在线推理）", "assumption": "输入仅图文，非固定每条价格；按实际 completion_tokens 结算", "rates": {"480p": 46, "720p": 46, "1080p": 51, "4k": 26}}
+        }
+      },
       "notes": "原生音画同步、角色一致性较强，抖音生态衔接顺"
     },
     {
@@ -51,11 +73,23 @@
       "id": "hailuo",
       "name": "海螺 AI（MiniMax）",
       "capabilities": ["image-gen", "image2video"],
-      "models": {"image-gen": "海螺图像", "image2video": "海螺视频"},
+      "models": {"image-gen": "海螺图像", "image2video": "MiniMax-Hailuo-2.3"},
       "api": {"style": "http/openapi", "base_url": null, "auth_env": "HAILUO_API_KEY", "docs": "以 MiniMax 开放平台文档为准"},
       "scores": {"fit": 7, "quality": 7, "cost": 8, "speed": 9, "chinese": 8, "consistency": 7},
       "pricing": "按次/按秒计费，以官网为准",
       "limits": "速度快、成本低，适合批量试镜",
+      "video_profiles": {
+        "MiniMax-Hailuo-2.3": {
+          "verified": "2026-12-16",
+          "source": "https://platform.minimax.io/docs/api-reference/video-generation-i2v.md",
+          "input": "first_frame_image", "max_images": 1, "native_audio": null,
+          "negative_prompt": false, "duration_options_s": [6, 10],
+          "resolution": ["768P", "1080P"],
+          "camera_commands": {"固定": "[Static shot]", "推近": "[Push in]", "拉远": "[Pull out]"},
+          "prompt": "MiniMax 图生视频。先将人物、道具和场景合成一张首帧。正文只写从首帧开始的变化与一次主要运镜。精确复现时可关闭 prompt_optimizer。",
+          "pricing": {"source": "https://platform.minimax.io/docs/guides/pricing-paygo.md", "unit": "美元/条（6 秒图生视频）", "rates": {"768P": 0.28, "1080P": 0.49}}
+        }
+      },
       "notes": "高频低成本备选，一致性略弱"
     },
     {

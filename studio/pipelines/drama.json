@@ -3,6 +3,7 @@
   "name": "AI 短剧连载",
   "description": "多角色对白剧情、按集连更。强调角色跨集一致、口型对齐与台词语气。",
   "stages": ["brief", "script", "board", "assets", "audio", "shots", "edit", "review", "publish"],
+  "plan_caps": ["image", "video", "lipsync", "render"],
   "default_duration_s": 60,
   "required_assets": ["character", "scene", "prop", "voice"],
   "audio_modes": {

@@ -40,12 +40,15 @@
 - 绑定测试：refs/{{ID}}-rig-test.png（极限姿势/表情渲染）
 
 ## 参考图
+
+（AI 生图/生视频时一图一用途：面部身份图单人单脸、干净背景、占幅充分；全身讲比例与服装轮廓，不把多张表情服装拼成九宫格。anime 的 3D 三视图另放建模节。）
+
 | 用途 | 文件 | 版本 |
 |---|---|---|
-| 正面 | refs/{{ID}}-front.png | v1 |
-| 侧面 45° | refs/{{ID}}-45.png | v1 |
-| 全身 | refs/{{ID}}-full.png | v1 |
-| 表情 | refs/{{ID}}-face.png | v1 |
+| 面部身份（正面近景） | refs/{{ID}}-front.png | v1 |
+| 侧面 45°（按需） | refs/{{ID}}-45.png | v1 |
+| 全身（比例与服装轮廓） | refs/{{ID}}-full.png | v1 |
+| 表情（每种情绪单独一张） | refs/{{ID}}-face.png | v1 |
 | 服装细节 | refs/{{ID}}-costume.png | v1 |
 
 ## 一致性锚点（四锚点，最不能变）

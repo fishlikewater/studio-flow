@@ -26,9 +26,11 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 3. **分句合成**：`./studio/run tts <ep>` 逐句出 48kHz wav，自动回填 `audio.csv` 的 file/dur、记录文本 hash、写 `locks.toolchain.tts` 与台账；改词后重跑自动 `[REGEN]`。
 4. **试听**：签核 `audio.attest-audio`。
 5. **生成**：先音频后画面；I2V 微动或口型驱动；短剧按七段提示写，参考图编号并写用途。出片前 `./studio/run precheck <ep>` 必须 PASS。
-6. **抽卡（多 take 筛选）**：每镜记录 take 数与废片原因；预期 1–2 次重抽；崩脸/崩手局部重绘、换脸或换镜。
-7. **验收**：按 `studio/spec/drama-spec.md` 勾 8 项，结论写进 prompt.md `## 验收`；drama 由 `shots.acceptance` 强制。
-8. **口型抽检**：每句首/中/尾帧。
+6. **生成前试片**：挑身份、复杂动作、道具交互中风险最高的 1–2 镜做低档小样，验证本集模型、参考图和动作能否配合。关键动作不成立就先修改镜头设计，不一次铺满全片。
+7. **抽卡（多 take 筛选）**：每次调用都在对应镜头卡记录 `采用/未采用`、具体原因、改了什么和实际成本。空 take 表不算经验。同一种失败重复出现时，改变动作、参考图、运镜或镜头切分，不只增加重抽次数。
+8. **验收**：按 `studio/spec/drama-spec.md` 勾 8 项，结论写进 prompt.md `## 验收`；drama 由 `shots.acceptance` 强制。
+9. **口型抽检**：每句首/中/尾帧。
+10. **复盘回流**：`./studio/run guide <ep>` 按当前集 take 与同系列历史结果归类失败并列出建议。有效修法留在镜头卡；改 brief/script 等上游内容先请 owner 重新确认。
 
 ## 能力与工具
 
@@ -38,6 +40,7 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 - `image2video`：Wan2.1 1.3B（480p）、AnimateDiff（微动）
 - `interpolation`：rife-ncnn-vulkan（成片前统一 60fps）
 - 调用前 `./studio/run env --capability tts`；调用后写 `locks.toolchain`、`locks.tts/video_model/seed`
+- `./studio/run guide <ep>` 会给出本集具体模型版本的输入模式、参考图上限、时长、音频、运镜和负向字段适配建议。未核实的接口不沿用其他模型的专属括号语法。
 
 ## 门禁对应
 
@@ -53,6 +56,9 @@ description: 为 studio-flow 做声音与生成：选声音来源模式、克隆
 - 样本带 BGM/环境声 → 克隆出杂音；`audio.voice-sample` 拦，用 `./studio/run voice --separate/--clean` 重做。
 - 改了台词不重跑 → `audio.text-hash` 拦；重跑 `./studio/run tts` 自动重生成。
 - take 不记录 → 命中率无法复盘。
+- 只写“生成失败”不写画面里发生什么 → 后续集无法复用经验。
+- 连续相同方式重抽，没有改变动作或构图 → 废片率与成本一起上升。
+- 把其他模型的镜头标记贴进当前模型 → 先查 `guide` 的版本档案，不确定时用最小试片验证。
 - 同集换声线/换模型 → 音色与画风漂；`audio.voice-lock` 会拦工具/档案不一致。
 - 缺参考图直接生成 → 人物/道具必漂；先补图再出。
 - 便宜模型连抽 3 次仍崩 → 总成本反而更高，及时换模型。

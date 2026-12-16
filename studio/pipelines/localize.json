@@ -3,6 +3,8 @@
   "name": "本地化译制",
   "description": "给已有视频配字幕、配音、翻译，做多语种分发。原始视频放 source/，不重新生成画面。",
   "stages": ["brief", "script", "audio", "edit", "review", "publish"],
+  "plan_caps": ["render"],
+  "dirs": ["source"],
   "default_duration_s": 60,
   "required_assets": ["voice"],
   "audio_modes": {

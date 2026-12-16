@@ -3,6 +3,7 @@
   "name": "全 3D 动漫制作",
   "description": "Blender 全程序化动漫线：建模→绑定→布局→动画→灯光→渲染→摄影合成。角色/场景一次建好跨集复用，镜头语言、景深、调色与光影完全可控，帧帧可复现。",
   "stages": ["brief", "script", "board", "assets", "audio", "model", "rig", "layout", "animate", "light", "render", "edit", "review", "publish"],
+  "plan_caps": ["3d", "render"],
   "default_duration_s": 60,
   "default_fps": 24,
   "dirs": ["3d"],

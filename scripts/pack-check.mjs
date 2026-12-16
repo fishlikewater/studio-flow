@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const raw = execSync("npm pack --dry-run --json", {
   encoding: "utf8",
@@ -11,6 +11,9 @@ const files = new Set(info.files.map((f) => f.path.replace(/\\/g, "/")));
 const must = [
   "bin/studio-flow.js",
   "studio/tools/sf.py",
+  ...readdirSync("studio/tools/studio_flow")
+    .filter((name) => name.endsWith(".py"))
+    .map((name) => `studio/tools/studio_flow/${name}`),
   "studio/plugins/hosts.json",
   "studio/plugins/manifest.json",
   "studio/plugins/commands/studio-next.md",

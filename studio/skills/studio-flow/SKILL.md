@@ -49,6 +49,7 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 ./studio/run tts <episode-dir>                                # 按 audio.csv 逐句合成（Voicebox）
 ./studio/run voice <episode-dir> --id voice-x --sample ref.wav --authorization "本人"  # 建声线卡
 ./studio/run advance <episode-dir>
+./studio/run return <episode-dir> edit --note "审片问题与返修效果"
 ./studio/run scaffold <episode-dir>
 ./studio/run migrate <episode-dir>                            # 旧集补 schema
 ```
@@ -96,5 +97,6 @@ description: 按 studio-flow 管线制作或推进 AI 短视频/短剧单集。�
 - 禁止调换"先声音后画面"；声音来源以 `episode.json.audio_mode` 为准，同一集不混用。
 - 禁止交付"整片静态"的成片：分镜 `motion`/`fx`/`transition` 与程序化 prompt 的"## 动效设计"必须过 `board.motion`/`shots.motion`；镜头语言列须过 `board.language`；节奏按 `studio/spec/motion-spec.md`。
 - 禁止把"平台生成成功"说成"门禁通过"。
+- 审片失败使用 `return <ep> edit --note ...` 回到剪辑；必须重新导出并更新审片报告，旧 PASS 不能复用。
 - drama 生成前必须 `./studio/run precheck` PASS，生成后每镜 `## 验收` 写 `结论：通过` 才能推进。
 - `anime` 管线遵守 `studio/spec/anime-spec.md`：布局未确认不得开动画；3D 成片不得用 AI 生成镜头替代；渲染缓存不入库。

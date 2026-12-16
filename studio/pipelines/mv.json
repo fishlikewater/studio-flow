@@ -3,6 +3,7 @@
   "name": "AI 音乐 MV",
   "description": "先出歌再出画：Suno 等生成音乐，按节拍卡点排分镜，图生视频串联成 MV。无台词口型。",
   "stages": ["brief", "music", "board", "assets", "shots", "edit", "review", "publish"],
+  "plan_caps": ["image", "video", "music-gen", "render"],
   "default_duration_s": 45,
   "required_assets": ["character", "scene"],
   "audio_modes": {

@@ -25,6 +25,9 @@ BRIEF_OK = """# 选题
 ## 目标
 看完能说出门槛的三个实用作用和一个文化含义，测试用样例文本。
 
+## 差异点
+从雨水被门槛挡住的特写切入，用同一场雨对照有无门槛的院落。
+
 ## 创作方案（用户确认后才可推进）
 - 视觉风格：线描淡彩，纸米底与墨褐线，测试样例
 - 场景与画面：程序化图形动画，单镜一句台词，测试样例
@@ -206,7 +209,7 @@ class StudioFlowTests(unittest.TestCase):
     def test_syntax_and_help(self):
         r = run(["--help"])
         self.assertEqual(r.returncode, 0, r.stderr)
-        for cmd in ("init", "install", "approve", "output", "spend", "fetch", "advance",
+        for cmd in ("init", "install", "approve", "output", "spend", "fetch", "advance", "return",
                     "tts", "voice", "migrate", "pipelines"):
             self.assertIn(cmd, r.stdout)
 
@@ -227,6 +230,298 @@ class StudioFlowTests(unittest.TestCase):
         for stage in ("model", "rig", "layout", "animate", "light", "render"):
             self.assertIn(stage, anime["stages"])
         self.assertEqual(anime["default_fps"], 24)
+
+    def test_installed_launcher_propagates_exit_status(self):
+        self.install()
+        ep = self.project("E01-launcher")
+        runner = self.tmp / "studio" / ("run.cmd" if os.name == "nt" else "run")
+        env = {**os.environ, "STUDIO_FLOW_PYTHON": sys.executable}
+        for command, expected in (("next", 0), ("check", 1)):
+            with self.subTest(command=command):
+                r = subprocess.run([str(runner), command, ep, "--json"], cwd=self.tmp,
+                                   capture_output=True, encoding="utf-8", env=env)
+                self.assertEqual(r.returncode, expected, r.stdout + r.stderr)
+                self.assertIn("brief.creative-confirmed", r.stdout)
+
+    def test_installed_version_uses_project_record(self):
+        self.install()
+        r = self.sf("version", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        info = json.loads(r.stdout)
+        self.assertEqual(info["install"], "project")
+        self.assertEqual(info["version"], info["project"]["frameworkVersion"])
+
+    def test_invalid_pipeline_leaves_no_episode(self):
+        self.install()
+        pipe = self.tmp / "studio/pipelines/custom.json"
+        invalid = [
+            {"stages": ["brief", "shots", "audio"]},
+            {"stages": ["brief", "audio", "layout", "shots"]},
+            {"stages": ["brief", "audio", "audio"]},
+            {"stages": ["brief", "other"]},
+            {"stages": ["brief"], "extra_checks": {"brief": ["brief.unknown"]}},
+        ]
+        for fields in invalid:
+            with self.subTest(fields=fields):
+                pipe.write_text(json.dumps({"id": "custom", "name": "测试", **fields}), encoding="utf-8")
+                r = self.sf("new", "--series", "demo", "--id", "E1", "--title", "测试", "--pipeline", "custom")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("custom.json", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                self.assertFalse((self.tmp / "series/demo/episodes/E1").exists())
+
+    def test_custom_pipeline_snapshot_survives_config_change(self):
+        self.install()
+        folder = self.tmp / "studio/pipelines"
+        pipe = json.loads((folder / "anime.json").read_text(encoding="utf-8"))
+        pipe["id"] = "custom"
+        path = folder / "custom.json"
+        path.write_text(json.dumps(pipe), encoding="utf-8")
+        r = self.sf("new", "--series", "demo", "--id", "E1", "--title", "测试", "--pipeline", "custom")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        path.write_text("{}", encoding="utf-8")
+        self.assertIn("无需变更", self.sf("migrate", "E1", "--dry-run").stdout)
+        r = self.sf("plan", "E1", "--json")
+        self.assertEqual(json.loads(r.stdout)["needed"], ["3d", "tts", "render"])
+        r = self.sf("scaffold", "E1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        prompt = self.tmp / "series/demo/episodes/E1/shots/S01/prompt.md"
+        self.assertIn("布局锁定", prompt.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(self.sf("next", "E1", "--json").stdout)["status"], "brief")
+
+    def test_invalid_snapshot_blocks_checks_and_advance(self):
+        self.install()
+        ep = self.project("G1")
+        meta = self.tmp / ep / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        for change in ({"status": "unknown"}, {"extra_checks": {"brief": ["brief.unknown"]}},
+                       {"stages": ["brief", "shots", "audio", "archive"]}):
+            with self.subTest(change=change):
+                meta.write_text(json.dumps({**data, **change}), encoding="utf-8")
+                before = meta.read_bytes()
+                r = self.sf("check", ep, "--json")
+                self.assertEqual(r.returncode, 1, r.stderr)
+                checks = json.loads(r.stdout)
+                self.assertEqual(checks[0]["id"], "workflow.snapshot")
+                report = json.loads(self.sf("next", ep, "--json").stdout)
+                self.assertEqual(report["checks"], checks)
+                self.assertEqual(report["action"]["id"], "fix_checks")
+                r = self.sf("advance", ep)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("workflow.snapshot", r.stdout)
+                self.assertEqual(meta.read_bytes(), before)
+
+    def test_json_plan_confirm_is_atomic_and_idempotent(self):
+        self.install()
+        r = self.sf("new", "--series", "demo", "--id", "P1", "--title", "测试", "--pipeline", "graphic")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        meta = self.tmp / "series/demo/episodes/P1/episode.json"
+        before = meta.read_bytes()
+        r = self.sf("plan", "P1", "--set", "render=local:ffmpeg", "--confirm", "--json")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(meta.read_bytes(), before)
+        r = self.sf("plan", "P1", "--auto", "--confirm", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        saved = json.loads(meta.read_text(encoding="utf-8"))["tool_plan"]
+        self.assertEqual(saved, json.loads(r.stdout)["plan"])
+        self.assertTrue(saved["confirmed"])
+        self.assertEqual(json.loads(self.sf("plan", "P1", "--auto", "--json").stdout)["plan"], saved)
+
+    def test_pick_respects_episode_plan_instead_of_reselecting_by_global_score(self):
+        self.install()
+        r = self.sf("new", "--series", "demo", "--id", "D1", "--title", "短剧", "--pipeline", "drama")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.sf("plan", "D1", "--set", "video=api:kling")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sf("pick", "D1", "--capability", "image2video")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("遵循计划草稿", r.stdout)
+        saved = json.loads((self.tmp / "series/demo/episodes/D1/episode.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["locks"]["toolchain"]["image2video"]["provider"], "kling")
+
+    def test_pick_plan_with_unsupported_capability_fails_without_lock_change(self):
+        self.install()
+        r = self.sf("new", "--series", "demo", "--id", "D2", "--title", "短剧", "--pipeline", "drama")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.sf("plan", "D2", "--set", "video=programmatic:remotion")
+        r = self.sf("pick", "D2", "--capability", "image2video")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("非 API 路线", r.stderr)
+        saved = json.loads((self.tmp / "series/demo/episodes/D2/episode.json").read_text(encoding="utf-8"))
+        self.assertNotIn("image2video", saved["locks"]["toolchain"])
+
+    def test_local_pick_obeys_tool_plan_instead_of_auto_selecting_available_tool(self):
+        self.install()
+        capabilities = self.tmp / "studio/capabilities.json"
+        config = json.loads(capabilities.read_text(encoding="utf-8"))
+        config["capabilities"]["tts"] = {
+            "description": "测试配音工具",
+            "preferred": {"id": "available-default", "tool": "Default", "probe": {
+                "cmd": "{python} -c \"raise SystemExit(0)\""}},
+            "alternatives": [{"id": "planned-voice", "tool": "Planned", "probe": {
+                "cmd": "{python} -c \"raise SystemExit(0)\""}}],
+        }
+        capabilities.write_text(json.dumps(config), encoding="utf-8")
+        r = self.sf("new", "--series", "demo", "--id", "D-local", "--title", "短剧", "--pipeline", "graphic")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.sf("plan", "D-local", "--set", "tts=local:planned-voice")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sf("pick", "D-local", "--capability", "tts")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("遵循计划草稿", r.stdout)
+        saved = json.loads((self.tmp / "series/demo/episodes/D-local/episode.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["locks"]["toolchain"]["tts"]["provider"], "planned-voice")
+
+    def test_render_pick_obeys_confirmed_local_tool_plan(self):
+        self.install()
+        capabilities = self.tmp / "studio/capabilities.json"
+        config = json.loads(capabilities.read_text(encoding="utf-8"))
+        config["capabilities"]["render"]["preferred"]["probe"] = {
+            "cmd": "{python} -c \"raise SystemExit(0)\""}
+        capabilities.write_text(json.dumps(config), encoding="utf-8")
+        r = self.sf("new", "--series", "demo", "--id", "D-render", "--title", "短片", "--pipeline", "graphic")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.sf("plan", "D-render", "--set", "render=local:ffmpeg")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.sf("pick", "D-render", "--capability", "render")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("遵循计划草稿", r.stdout)
+        saved = json.loads((self.tmp / "series/demo/episodes/D-render/episode.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["locks"]["toolchain"]["render"]["provider"], "ffmpeg")
+
+    def test_episode_guides_surface_creative_method_and_model_profile(self):
+        self.install()
+        r = self.sf("new", "--series", "demo", "--id", "D3", "--title", "短剧", "--pipeline", "drama")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        brief = self.sf("guide", "D3")
+        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
+        self.assertIn("三个方向", brief.stdout)
+        meta = self.tmp / "series/demo/episodes/D3/episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "board"
+        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        storyboard = self.tmp / "series/demo/episodes/D3/storyboard.csv"
+        with storyboard.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=[*sf.SB_HEADER, "action"])
+            writer.writeheader()
+            writer.writerow({"shot_id": "S01", "dur_s": "5", "character": "char-a",
+                             "action": "她拿起纸伞，然后转身走入雨中"})
+        board = self.sf("guide", "D3")
+        self.assertEqual(board.returncode, 0, board.stdout + board.stderr)
+        board_text = board.stdout
+        self.assertIn("S01", board_text)
+        self.assertIn("同镜含多个动作节拍", board_text)
+        self.assertIn("明显身体位移", board_text)
+        self.assertIn("Seedance", board_text)
+        self.assertIn("参考图", board_text)
+        self.assertIn("因果", board_text)
+        self.assertIn("预算口径", board_text)
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["tool_plan"] = {"video": {
+            "route": "api", "tool": "hailuo", "provider": "hailuo", "model": "MiniMax-Hailuo-2.3",
+        }}
+        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        hailuo = self.sf("guide", "D3")
+        self.assertEqual(hailuo.returncode, 0, hailuo.stdout + hailuo.stderr)
+        hailuo_text = hailuo.stdout
+        self.assertIn("MiniMax-Hailuo-2.3", hailuo_text)
+        self.assertIn("单张首帧图", hailuo_text)
+        self.assertIn("[Push in]", hailuo_text)
+        self.assertIn("原生音频能力待核实", hailuo_text)
+        data["tool_plan"] = {"video": {
+            "route": "api", "tool": "hailuo", "provider": "hailuo", "model": "Hailuo-Future-Unverified",
+        }}
+        data["locks"] = {"toolchain": {"image2video": {
+            "provider": "hailuo", "model": "MiniMax-Hailuo-2.3",
+            "profile": {"camera_commands": {"推近": "[Push in]"}},
+        }}}
+        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        unverified = self.sf("guide", "D3")
+        self.assertEqual(unverified.returncode, 0, unverified.stdout + unverified.stderr)
+        unverified_text = unverified.stdout
+        self.assertIn("Hailuo-Future-Unverified", unverified_text)
+        self.assertIn("尚未核验这个版本", unverified_text)
+        self.assertNotIn("[Push in]", unverified_text)
+
+    def test_template_brief_does_not_pass_as_finished_creative_plan(self):
+        self.install()
+        r = self.sf("new", "--series", "demo", "--id", "B1", "--title", "测试", "--pipeline", "drama")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.sf("check", "B1", "--json")
+        checks = {check["id"]: check for check in json.loads(r.stdout)}
+        self.assertEqual(checks["brief.sections"]["status"], "FAIL")
+        self.assertIn("创作方案/视觉风格", checks["brief.sections"]["message"])
+        self.assertIn("创作方案/输出规格", checks["brief.sections"]["message"])
+
+    def test_review_return_requires_fail_and_invalidates_old_report(self):
+        self.install()
+        ep = self.project("E-review-loop")
+        folder = self.tmp / ep
+        meta = folder / "episode.json"
+        data = json.loads(meta.read_text(encoding="utf-8"))
+        data["status"] = "review"
+        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        export = folder / "export" / "E-review-loop.mp4"
+        export.write_bytes(b"first cut")
+        report = folder / "review.md"
+        report.write_text(
+            "## 冷启动测试\n| 观众 | 复述 | 卡点 |\n|---|---|---|\n"
+            "| A | 绒花要手工制作 | 制作过程不清楚 |\n| B | 她在做绒花 | 没听清年代 |\n"
+            "| C | 传统手艺 | 不知道为什么濒危 |\n\n## 结论\n结论：pass\n", encoding="utf-8")
+        r = self.sf("return", ep, "edit", "--note", "不能从冷启动复述里看懂核心信息")
+        self.assertEqual(r.returncode, 1)
+        report.write_text(report.read_text(encoding="utf-8").replace("结论：pass", "结论：fail"), encoding="utf-8")
+        next_step = json.loads(self.sf("next", ep, "--json").stdout)
+        self.assertEqual(next_step["action"]["id"], "return_edit")
+        self.assertIn("return", next_step["action"]["command"])
+        r = self.sf("return", ep, "edit", "--note", "S02 工序过程太快，补细节镜头")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        saved = json.loads(meta.read_text(encoding="utf-8"))
+        self.assertEqual(saved["status"], "edit")
+        self.assertIn("review_cycle", saved)
+        self.assertNotIn("review.attest-cold-start", saved.get("attestations", {}))
+
+        saved["status"] = "review"
+        meta.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+        r = self.sf("check", ep, "--json")
+        checks = {check["id"]: check for check in json.loads(r.stdout)}
+        self.assertEqual(checks["review.current"]["status"], "FAIL")
+        self.assertEqual(checks["review.cold-start"]["status"], "PASS")
+
+        export.write_bytes(b"revised second cut")
+        report.write_text(
+            "## 冷启动测试\n| 观众 | 复述 | 卡点 |\n|---|---|---|\n"
+            "| A | 绒花要手工制作 | 都明白 |\n| B | 她在做绒花 | 都明白 |\n"
+            "| C | 传统手艺如何制作 | 都明白 |\n\n说明：未关闭的问题应将结论填为 fail。\n"
+            "## 结论\n结论：pass\n", encoding="utf-8")
+        r = self.sf("check", ep, "--json")
+        checks = {check["id"]: check for check in json.loads(r.stdout)}
+        self.assertEqual(checks["review.current"]["status"], "PASS")
+        self.assertEqual(checks["review.pass"]["status"], "PASS")
+
+    def test_rechecks_prior_locks_after_advance(self):
+        self.install()
+        ep = self.project("G2")
+        self.sf("approve", ep, "brief", "--note", "测试确认")
+        self.sf("attest", ep, "brief.attest-hook", "--by", "ai", "--note", "测试")
+        self.assertEqual(self.sf("advance", ep).returncode, 0)
+        self.sf("output", ep, "--fps", "60")
+        self.sf("plan", ep, "--set", "render=local:ffmpeg")
+        report = json.loads(self.sf("next", ep, "--json").stdout)
+        self.assertEqual(report["status"], "script")
+        self.assertIn("brief.creative-confirmed", report["action"]["blockers"])
+        self.assertIn("brief.tool-plan", report["action"]["blockers"])
+
+    def test_ambiguous_short_id_requires_explicit_path(self):
+        self.install()
+        for series in ["甲", "乙"]:
+            r = self.sf("new", "--series", series, "--id", "E1", "--title", "测试")
+            self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.sf("next", "E1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("甲", r.stderr)
+        self.assertIn("乙", r.stderr)
+        self.assertEqual(self.sf("next", "series/甲/episodes/E1").returncode, 0)
 
     def test_install_auto_detects_codex(self):
         (self.tmp / ".codex").mkdir()
@@ -595,6 +890,31 @@ class StudioFlowTests(unittest.TestCase):
         line = [l for l in r.stdout.splitlines() if "audio.voice-sample" in l][0]
         self.assertIn("FAIL", line)
 
+    def test_scaffold_carries_board_action_and_camera_without_overwriting_edits(self):
+        self.install()
+        ep = self.project("E-board-notes")
+        board = self.tmp / ep / "storyboard.csv"
+        with (self.tmp / "studio" / "templates" / "storyboard.csv").open(encoding="utf-8") as f:
+            header = next(csv.reader(f))
+        fields = {name: "" for name in header}
+        fields.update(shot_id="S01", start_s="0", dur_s="3", action="收回指尖",
+                      camera="推近", motion="缓慢推近 6%", fx="纸纹呼吸", transition="开场硬切")
+        with board.open("w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=header)
+            w.writeheader()
+            w.writerow(fields)
+        r = self.sf("scaffold", ep)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        prompt = self.tmp / ep / "shots" / "S01" / "prompt.md"
+        body = prompt.read_text(encoding="utf-8")
+        self.assertIn("## 分镜摘录（建镜时）", body)
+        for text in ("时长（秒）：3", "主体动作：收回指尖", "运镜：推近，缓慢推近 6%", "动效：纸纹呼吸"):
+            self.assertIn(text, body)
+        self.assertNotIn("{{BOARD_NOTES}}", body)
+        prompt.write_text(body + "\n人工补充\n", encoding="utf-8")
+        self.assertEqual(self.sf("scaffold", ep).returncode, 0)
+        self.assertTrue(prompt.read_text(encoding="utf-8").endswith("\n人工补充\n"))
+
     def test_migrate_fills_legacy_schema(self):
         self.install()
         d = self.tmp / "series/测试/episodes/L1"
@@ -618,13 +938,31 @@ class StudioFlowTests(unittest.TestCase):
         self.assertEqual(data["required_assets"], ["voice", "style"])
 
 
+# 单元测试复用命令行入口导出的类型和检查函数，CLI 集成测试仍从独立进程运行。
+spec = importlib.util.spec_from_file_location("sf_under_test", SF)
+sf = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sf)
+from studio_flow.learning import classify_reason, parse_take_rows, series_learning_report
+
+
+class EpisodeStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sf-state-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        (self.tmp / "episode.json").write_text("{}", encoding="utf-8")
+
+    def test_stale_snapshot_cannot_overwrite_another_writer(self):
+        first, stale = sf.EP(self.tmp), sf.EP(self.tmp)
+        first.data["title"] = "已保存"
+        first.save()
+        stale.data["title"] = "旧副本"
+        with self.assertRaisesRegex(SystemExit, "其他操作"):
+            stale.save()
+        self.assertEqual(sf.EP(self.tmp).data["title"], "已保存")
+        self.assertFalse((self.tmp / "episode.json.tmp").exists())
+
+
 class BoardMotionTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("sf_under_test", ROOT / "studio" / "tools" / "sf.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.sf = mod
 
     @staticmethod
     def rows(n, transitions=None, fixed=False):
@@ -644,34 +982,92 @@ class BoardMotionTests(unittest.TestCase):
 
     def test_header_has_motion_columns(self):
         for col in ("fx", "transition"):
-            self.assertIn(col, self.sf.SB_HEADER)
+            self.assertIn(col, sf.SB_HEADER)
 
     def test_requires_fx_and_transition(self):
         rows = self.rows(4)
-        self.assertEqual(self.sf.board_motion(rows)["status"], "PASS")
+        self.assertEqual(sf.board_motion(rows)["status"], "PASS")
         rows[1]["fx"] = ""
-        self.assertEqual(self.sf.board_motion(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_motion(rows)["status"], "FAIL")
         rows = self.rows(4)
         rows[2]["transition"] = ""
-        self.assertEqual(self.sf.board_motion(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_motion(rows)["status"], "FAIL")
 
     def test_transition_variety(self):
         rows = self.rows(6)
-        self.assertEqual(self.sf.board_motion(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_motion(rows)["status"], "FAIL")
         rows[3]["transition"] = "墨滴"
-        self.assertEqual(self.sf.board_motion(rows)["status"], "PASS")
+        self.assertEqual(sf.board_motion(rows)["status"], "PASS")
 
     def test_all_still_rejected(self):
-        self.assertEqual(self.sf.board_motion(self.rows(6, fixed=True))["status"], "FAIL")
+        self.assertEqual(sf.board_motion(self.rows(6, fixed=True))["status"], "FAIL")
+
+
+class BoardActionTimelineTests(unittest.TestCase):
+
+    @staticmethod
+    def rows():
+        return [
+            {"shot_id": "S01", "start_s": "0", "dur_s": "3", "action": "低头捻绒花",
+             "transition": "开场硬切", "notes": ""},
+            {"shot_id": "S02", "start_s": "3", "dur_s": "2.5", "action": "抬头看向镜头",
+             "transition": "硬切", "notes": ""},
+        ]
+
+    def test_action_skips_old_table_and_rejects_blank(self):
+        self.assertEqual(sf.board_action([{"shot_id": "S01"}])["status"], "SKIP")
+        rows = self.rows()
+        rows[1]["action"] = "  "
+        self.assertEqual(sf.board_action(rows)["status"], "FAIL")
+        self.assertIn("S02", sf.board_action(rows)["message"])
+
+    def test_action_accepts_filled_rows(self):
+        self.assertEqual(sf.board_action(self.rows())["status"], "PASS")
+
+    def test_timeline_skips_old_table(self):
+        self.assertEqual(sf.board_timeline([{"shot_id": "S01", "dur_s": "3"}])["status"], "SKIP")
+
+    def test_timeline_allows_contiguous_and_documented_dissolve(self):
+        rows = self.rows()
+        self.assertEqual(sf.board_timeline(rows)["status"], "PASS")
+        rows[1].update(start_s="2.7", dur_s="2.3", transition="叠化", notes="与 S01 叠化 0.3s")
+        r = sf.board_timeline(rows)
+        self.assertEqual(r["status"], "PASS", r)
+        self.assertIn("含叠化", r["message"])
+
+    def test_timeline_rejects_gap_and_overlap_without_explanation(self):
+        rows = self.rows()
+        rows[1]["start_s"] = "3.5"
+        self.assertEqual(sf.board_timeline(rows)["status"], "FAIL")
+        rows[1]["start_s"] = "2.9"
+        self.assertEqual(sf.board_timeline(rows)["status"], "FAIL")
+        rows[1]["start_s"] = "2"
+        self.assertEqual(sf.board_timeline(rows)["status"], "FAIL")
+        rows[1].update(transition="叠化", notes="前镜末段与本镜首段叠化 1s")
+        self.assertEqual(sf.board_timeline(rows)["status"], "PASS")
+
+    def test_timeline_documented_gap_is_deliberate(self):
+        rows = self.rows()
+        rows[0]["notes"] = "留白 0.5s，等待旁白收尾"
+        rows[1]["start_s"] = "3.5"
+        self.assertEqual(sf.board_timeline(rows)["status"], "PASS")
+        rows[0].update(start_s="0.5", notes="片头黑场 0.5s")
+        self.assertEqual(sf.board_timeline(rows)["status"], "PASS")
+
+    def test_timeline_rejects_invalid_and_unexplained_early_end(self):
+        for bad in ("", "-1", "NaN", "inf", "abc"):
+            with self.subTest(start=bad):
+                rows = self.rows()
+                rows[1]["start_s"] = bad
+                self.assertEqual(sf.board_timeline(rows)["status"], "FAIL")
+        rows = self.rows()
+        rows[1]["start_s"] = "2"
+        self.assertEqual(sf.board_timeline(rows)["status"], "FAIL")
+        rows[1].update(transition="叠化", notes="尾段由转场黑场收束 1s")
+        self.assertEqual(sf.board_timeline(rows)["status"], "PASS")
 
 
 class BoardLanguageTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("sf_lang_under_test", ROOT / "studio" / "tools" / "sf.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.sf = mod
 
     @staticmethod
     def rows(n):
@@ -690,46 +1086,38 @@ class BoardLanguageTests(unittest.TestCase):
     def test_skips_without_language_columns(self):
         rows = [{"shot_id": "S01", "camera": "固定", "motion": "推近",
                  "fx": "描线", "transition": ""}]
-        r = self.sf.board_language(rows)
+        r = sf.board_language(rows)
         self.assertEqual(r["status"], "SKIP")
 
     def test_passes_with_full_columns(self):
-        self.assertEqual(self.sf.board_language(self.rows(4))["status"], "PASS")
+        self.assertEqual(sf.board_language(self.rows(4))["status"], "PASS")
 
     def test_fails_on_missing_value(self):
         rows = self.rows(4)
         rows[1]["lighting"] = ""
-        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_language(rows)["status"], "FAIL")
 
     def test_requires_size_variety(self):
         rows = self.rows(4)
         for r in rows:
             r["shot_type"] = "近景"
-        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_language(rows)["status"], "FAIL")
 
     def test_requires_angle_variety(self):
         rows = self.rows(3)
         for r in rows:
             r["angle"] = "平视"
-        self.assertEqual(self.sf.board_language(rows)["status"], "FAIL")
+        self.assertEqual(sf.board_language(rows)["status"], "FAIL")
 
 
 class AudioGateTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("sf_audio_under_test", ROOT / "studio" / "tools" / "sf.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.mod = mod
-        cls.original_assets = mod.ASSETS
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sf-audio-"))
-        self.mod.ASSETS = self.tmp / "assets"
-        (self.mod.ASSETS / "voices").mkdir(parents=True)
+        self.assets = self.tmp / "assets"
+        (self.assets / "voices").mkdir(parents=True)
 
     def tearDown(self):
-        self.mod.ASSETS = self.original_assets
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def make_ep(self, audio_rows, card=None, locks=None, mode="voiceover", name="ep"):
@@ -741,20 +1129,25 @@ class AudioGateTests(unittest.TestCase):
                 "audio_mode": mode, "attest_required": {}, "locks": locks or {}}
         (d / "episode.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         with (d / "audio.csv").open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=self.mod.AUDIO_HEADER)
+            w = csv.DictWriter(f, fieldnames=sf.AUDIO_HEADER)
             w.writeheader()
             w.writerows(audio_rows)
         if card:
-            (self.mod.ASSETS / "voices" / f"{card['id']}.md").write_text(card["text"], encoding="utf-8")
-        return self.mod.EP(d)
+            (self.assets / "voices" / f"{card['id']}.md").write_text(card["text"], encoding="utf-8")
+        return sf.EP(d, assets=self.assets)
 
     def results(self, ep):
-        return {r["id"]: r["status"] for r in self.mod.checks_audio(ep)}
+        return {r["id"]: r["status"] for r in sf.checks_audio(ep)}
+
+    def test_missing_declared_sample_is_a_failure(self):
+        card = {"id": "voice-x", "text": '```json\n{"sample":"missing.wav"}\n```'}
+        ep = self.make_ep([{"seg_id": "A01", "voice_id": "voice-x"}], card)
+        self.assertEqual(self.results(ep)["audio.voice-sample"], "FAIL")
 
     def test_mock_audio_placeholder_is_skipped(self):
         ep = self.make_ep([{"seg_id": "A01", "shot_id": "S01", "speaker": "旁白",
                             "voice_id": "", "text": "你好", "file": "audio/A01.wav", "dur_s": "1.0"}])
-        self.mod._write_silent_wav(ep.dir / "audio" / "A01.mock.wav")
+        sf._write_silent_wav(ep.dir / "audio" / "A01.mock.wav")
         self.assertEqual(self.results(ep)["audio.files"], "SKIP")
 
     def test_voice_lock_validates_profile_and_tool(self):
@@ -775,35 +1168,29 @@ class AudioGateTests(unittest.TestCase):
     def test_voice_card_json_block(self):
         p = self.tmp / "card.md"
         p.write_text('前言\n```json\n{"tool":"voicebox","profile_id":"p1"}\n```\n', encoding="utf-8")
-        self.assertEqual(self.mod.voice_card_params(p),
+        self.assertEqual(sf.voice_card_params(p),
                          {"tool": "voicebox", "profile_id": "p1"})
         p.write_text("无参数块", encoding="utf-8")
-        self.assertIsNone(self.mod.voice_card_params(p))
+        self.assertIsNone(sf.voice_card_params(p))
 
     def test_probe_http(self):
         with VoiceboxStub() as base:
-            self.assertTrue(self.mod.probe_http(f"{base}/health"))
-            self.assertFalse(self.mod.probe_http(f"{base}/missing", 1))
+            self.assertTrue(sf.probe_http(f"{base}/health"))
+            self.assertFalse(sf.probe_http(f"{base}/missing", 1))
 
     def test_probe_python_placeholder(self):
-        self.assertTrue(self.mod.probe_entry({"probe": {"cmd": '{python} -c "import sys"'}}, {}))
-        self.assertFalse(self.mod.probe_entry(
+        self.assertTrue(sf.probe_entry({"probe": {"cmd": '{python} -c "import sys"'}}, {}))
+        self.assertFalse(sf.probe_entry(
             {"probe": {"cmd": '{python} -c "import definitely_missing_module_xyz"'}}, {}))
 
 
 class ShotsAcceptanceTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("sf_accept_under_test", ROOT / "studio" / "tools" / "sf.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.mod = mod
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sf-accept-"))
         (self.tmp / "shots" / "S01").mkdir(parents=True)
         with (self.tmp / "storyboard.csv").open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=self.mod.SB_HEADER)
+            w = csv.DictWriter(f, fieldnames=sf.SB_HEADER)
             w.writeheader()
             w.writerow({"shot_id": "S01", "dur_s": "3", "character": "char-a",
                         "scene": "scene-a", "prop": "", "shot_type": "近景",
@@ -819,7 +1206,16 @@ class ShotsAcceptanceTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def result(self):
-        return self.mod.extra_shots_acceptance(self.mod.EP(self.tmp))
+        return sf.extra_shots_acceptance(sf.EP(self.tmp))
+
+    def test_shot_digest_requires_all_prompts(self):
+        ep = sf.EP(self.tmp)
+        prompt = self.tmp / "shots/S01/prompt.md"
+        prompt.write_text("## 提示词\n镜头一", encoding="utf-8")
+        self.assertIsNotNone(sf.approval_digest(ep, "shots"))
+        with (self.tmp / "storyboard.csv").open("a", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerow(["S02", "3"])
+        self.assertIsNone(sf.approval_digest(ep, "shots"))
 
     def test_requires_acceptance_section(self):
         (self.tmp / "shots" / "S01" / "prompt.md").write_text(
@@ -839,18 +1235,10 @@ class ShotsAcceptanceTests(unittest.TestCase):
 
 
 class ShotsPrecheckTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("sf_precheck_under_test", ROOT / "studio" / "tools" / "sf.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.mod = mod
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sf-precheck-"))
-        self.original_assets = self.mod.ASSETS
         assets = self.tmp / "assets"
-        self.mod.ASSETS = assets
         (assets / "characters" / "refs").mkdir(parents=True)
         (assets / "scenes" / "refs").mkdir(parents=True)
         (assets / "characters" / "char-a.md").write_text(
@@ -871,12 +1259,11 @@ class ShotsPrecheckTests(unittest.TestCase):
         self.write_shot("S01", style="电影质感，16:9，冷白日光", model="Seedance 2.x")
 
     def tearDown(self):
-        self.mod.ASSETS = self.original_assets
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def write_storyboard(self, ids):
         with (self.tmp / "storyboard.csv").open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=self.mod.SB_HEADER)
+            w = csv.DictWriter(f, fieldnames=sf.SB_HEADER)
             w.writeheader()
             for sid in ids:
                 w.writerow({"shot_id": sid, "dur_s": "3", "character": "char-a",
@@ -898,7 +1285,7 @@ class ShotsPrecheckTests(unittest.TestCase):
             encoding="utf-8")
 
     def result(self):
-        return self.mod.extra_shots_precheck(self.mod.EP(self.tmp))
+        return sf.extra_shots_precheck(sf.EP(self.tmp, assets=self.tmp / "assets"))
 
     def test_pass(self):
         self.assertEqual(self.result()["status"], "PASS")
@@ -919,11 +1306,99 @@ class ShotsPrecheckTests(unittest.TestCase):
         self.write_shot("S01", style="电影质感，16:9，冷白日光", refs=False)
         self.assertEqual(self.result()["status"], "FAIL")
 
+    def _rewrite_refs(self, lines):
+        prompt = self.tmp / "shots" / "S01" / "prompt.md"
+        text = prompt.read_text(encoding="utf-8")
+        updated, count = re.subn(r"## 参考图\n.*?\n\n## seed", lambda _: f"## 参考图\n{lines}\n\n## seed",
+                                 text, flags=re.S)
+        self.assertEqual(count, 1)
+        prompt.write_text(updated, encoding="utf-8")
+
+    def test_one_blank_ref_purpose_is_not_covered_by_another_row(self):
+        self._rewrite_refs("- 图1 refs/char-a-front.png 控制\n- 图2 refs/scene-a-base.png 控制场景")
+        r = self.result()
+        self.assertEqual(r["status"], "FAIL")
+        self.assertIn("char-a-front.png", r["message"])
+
+    def test_ref_table_requires_purpose_for_each_row(self):
+        self._rewrite_refs("| 图号 | 文件 | 控制什么 |\n|---|---|---|\n"
+                            "| 图1 | refs/char-a-front.png | 人物 A 面部身份 |\n"
+                            "| 图2 | refs/scene-a-base.png | 庭院空间与站位 |")
+        self.assertEqual(self.result()["status"], "PASS", self.result())
+        self._rewrite_refs("| 图号 | 文件 | 控制什么 |\n|---|---|---|\n"
+                            "| 图1 | refs/char-a-front.png | 控制什么 |\n"
+                            "| 图2 | refs/scene-a-base.png | 庭院空间与站位 |")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_multiple_refs_need_separate_rows(self):
+        self._rewrite_refs("- 图1 refs/char-a-front.png、refs/scene-a-base.png 控制人物与场景")
+        self.assertEqual(self.result()["status"], "FAIL")
+
+    def test_missing_prompt_ref_file_fails(self):
+        (self.tmp / "shots" / "S01" / "refs" / "char-a-front.png").unlink()
+        r = self.result()
+        self.assertEqual(r["status"], "FAIL")
+        self.assertIn("参考图文件缺失", r["message"])
+
+    def test_missing_asset_card_fails(self):
+        (self.tmp / "assets" / "characters" / "char-a.md").unlink()
+        r = self.result()
+        self.assertEqual(r["status"], "FAIL")
+        self.assertIn("缺资产卡", r["message"])
+
     def test_missing_lock_fails(self):
         data = json.loads((self.tmp / "episode.json").read_text(encoding="utf-8"))
         data["locks"] = {}
         (self.tmp / "episode.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         self.assertEqual(self.result()["status"], "FAIL")
+
+
+class SeriesLearningTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="sf-series-learning-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.episodes = self.root / "series" / "show" / "episodes"
+        self.episodes.mkdir(parents=True)
+
+    def write_episode(self, name, take_rows):
+        folder = self.episodes / name
+        shot = folder / "shots" / "S01"
+        shot.mkdir(parents=True)
+        (folder / "episode.json").write_text(json.dumps({
+            "id": name, "series": "show", "pipeline": "drama", "status": "review",
+            "stages": ["shots", "review"],
+            "locks": {"toolchain": {"image2video": {"provider": "jimeng", "model": "Seedance"}}},
+            "metrics": {"credits": 12},
+        }), encoding="utf-8")
+        (folder / "storyboard.csv").write_text("shot_id,dur_s\nS01,3\n", encoding="utf-8")
+        prompt = "## take 记录\n| 序号 | 结果 | 废片原因/有效做法 | 改动与成本 |\n|---|---|---|---|\n"
+        prompt += "\n".join(take_rows) + "\n\n## 抽检\n"
+        (shot / "prompt.md").write_text(prompt, encoding="utf-8")
+        return folder
+
+    def test_take_parser_and_failure_classifier(self):
+        rows = parse_take_rows(
+            "| take-01 | 采用 | 手势自然 | 降到低档 |\n"
+            "| take-02 | 未采用 | 人物没有向前走 | 拆成两镜 |\n"
+            "| take-03 | 待填 | | |\n")
+        self.assertEqual([row["outcome"] for row in rows], ["accepted", "rejected"])
+        self.assertIn("动作未完成", classify_reason(rows[1]["reason"]))
+
+    def test_series_report_aggregates_observed_failures_and_models(self):
+        self.write_episode("E01", [
+            "| take-01 | 采用 | 姿态自然 | 低档 |",
+            "| take-02 | 未采用 | 人物没有向前走 | 拆成预备/迈步 |",
+            "| take-03 | 未通过 | 手指变形，多一根 | 手部遮挡 |",
+        ])
+        current = self.write_episode("E02", [])
+        report = series_learning_report(sf.EP(current))
+        self.assertEqual(len(report["episodes"]), 1)
+        self.assertEqual(report["failures"]["动作未完成"], 1)
+        self.assertEqual(report["failures"]["形变穿模"], 1)
+        model = report["models"][("jimeng", "Seedance")]
+        self.assertEqual(model["accepted"], 1)
+        self.assertEqual(model["rejected"], 2)
+        self.assertEqual(model["credits"], 12)
 
 
 class InstalledProjectUpgradeTests(unittest.TestCase):

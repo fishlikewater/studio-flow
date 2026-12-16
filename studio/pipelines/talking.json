@@ -3,6 +3,7 @@
   "name": "数字人口播",
   "description": "单形象正脸出镜讲解/带货：声线克隆 + 数字人 + 音频驱动口型。无分镜，镜头由文案段落决定。",
   "stages": ["brief", "script", "assets", "audio", "shots", "edit", "review", "publish"],
+  "plan_caps": ["image", "video", "lipsync", "render"],
   "default_duration_s": 45,
   "required_assets": ["character", "voice"],
   "audio_modes": {

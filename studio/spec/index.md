@@ -34,3 +34,4 @@
 6. TTS 工具与声线档案必须锁定：同集一个 `tool`，声线卡机器参数与 `locks.toolchain.tts` 一致；参考样本须干净（无 BGM、3–30s），台词文本须与已生成音频一致（hash）。
 7. 短剧/多角色内容遵守 [drama-spec](drama-spec.md)：对话戏按轴线与正反打排镜；生成前过 `shots.precheck`（模型/风格/参考/锚点一致），生成后每镜有 `## 验收` 记录，`结论：通过` 才可推进。
 8. 3D 线遵守 [anime-spec](anime-spec.md)：布局经 owner 确认后才开动画；摄影合成参数全片统一；`.blend` 源文件入库、渲染缓存不入库。
+9. `brief/script/board/shots/review` 的 `guide <ep>` 按当前草稿、模型档案和同系列真实 take 记录生成阶段性创作提示。自动门禁只验证字段与资产完整性，审片和 owner 确认保留故事、表演与审美判断。
